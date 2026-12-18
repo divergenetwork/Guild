@@ -71,8 +71,8 @@ A member gains these tools:
   again replaces it, and another member's name is refused.
 - `unregister_tool`: take one of its own tools away.
 - `list_requests` and `wait_request`: the requests made of its tools that it has not replied to, each
-  with its caller, the arguments, and a link to the caller's log.
-- `reply`: answer a request once, with content (text, images) and whether it failed.
+  with its caller and the arguments.
+- `create_response`: answer a request once, with content (text, images) and whether it failed.
 - `list_responses`, `open_response` and `wait_response`: the replies to its own requests that came after
   its calls had answered.
 

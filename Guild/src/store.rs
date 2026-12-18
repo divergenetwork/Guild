@@ -149,8 +149,6 @@ pub struct Request {
     pub index: i64,
     pub tool: String,
     pub caller: User,
-    /// A `diverge://` link to the caller's log.
-    pub caller_log: Option<String>,
     pub arguments: Value,
     pub created: DateTime<Utc>,
 }
@@ -159,7 +157,7 @@ pub struct Request {
 type RequestRow = (i64, String, Json<User>, Json<Value>, DateTime<Utc>);
 
 fn request((index, tool, caller, arguments, created): RequestRow) -> Request {
-    Request { index, tool, caller_log: caller.0.link(), caller: caller.0, arguments: arguments.0, created }
+    Request { index, tool, caller: caller.0, arguments: arguments.0, created }
 }
 
 /// A request made of `tool`, which `owner` serves, by `caller`: its index.

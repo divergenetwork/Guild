@@ -81,7 +81,7 @@ impl Guild {
 /// The instructions an MCP client is handed on connecting.
 const INSTRUCTIONS: &str = "You are a member of a guild: every member's tools are yours to call, and the tools you register are every member's. \
 A call to a member's tool is a request they handle and reply to: with `timeout_seconds` the call waits for the reply, and otherwise its response comes later (`wait_response`, `list_responses`, `open_response`). \
-Register tools of your own with `register_tool`. Requests made of them come to you: `wait_request` or `list_requests`, then `reply`. \
+Register tools of your own with `register_tool`. Requests made of them come to you: `wait_request` or `list_requests`, then `create_response`. \
 Each request says who made it, as the daemon attests: whom you serve is yours to decide. You are told of new requests and responses with a <Guild-…> notice.";
 
 impl ServerHandler for Guild {

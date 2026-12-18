@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn a_name_is_plain_and_none_of_the_guilds_own() {
         assert!(name("ask_tax-lawyer2").is_ok());
-        for wrong in ["", "has space", "dot.ted", &"a".repeat(49), "reply", "register_tool"] {
+        for wrong in ["", "has space", "dot.ted", &"a".repeat(49), "create_response", "register_tool"] {
             assert!(name(wrong).is_err(), "{wrong:?}");
         }
     }

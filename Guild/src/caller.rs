@@ -4,9 +4,7 @@
 
 use std::fmt;
 
-use diverge_sdk::daemon::link::{Agent, Link, Tab, Target};
 use diverge_sdk::daemon::reference;
-use diverge_sdk::shared::Identity;
 use diverge_sdk::shared::mcp::attestation::{self, Caller};
 use rmcp::model::MetaObject;
 use serde::{Deserialize, Serialize};
@@ -28,15 +26,6 @@ impl User {
     /// The user as the store keys it: whole, so two users are never one.
     pub fn key(&self) -> String {
         self.to_string()
-    }
-
-    /// A `diverge://` link to the user's log.
-    pub fn link(&self) -> Option<String> {
-        let target = match self {
-            User::Agent { template, index } => Target::Agent(Agent { template: template.clone(), index: u64::try_from(*index).ok()? }),
-            User::Account { issuer, subject } => Target::Account(Identity { issuer: issuer.clone(), subject: subject.clone() }),
-        };
-        Link::new(target, Tab::Logs).map(|link| link.to_string())
     }
 
     /// The agent, as the daemon names it; none for an account.
@@ -73,13 +62,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn two_users_are_never_one_key_and_each_has_a_link() {
+    fn two_users_are_never_one_key() {
         let agent = User::Agent { template: "9f2c".into(), index: 1 };
         let account = User::Account { issuer: "https://identity.diverge.network".into(), subject: "ronald.admin".into() };
         assert_eq!(agent.key(), "agent 9f2c#1");
         assert_ne!(agent.key(), User::Agent { template: "9f2c".into(), index: 2 }.key());
-        assert_eq!(agent.link().as_deref(), Some("diverge://agents/9f2c/1/logs"));
-        assert_eq!(account.link().as_deref(), Some("diverge://accounts/https%3A%2F%2Fidentity.diverge.network/ronald.admin/logs"));
         assert!(account.agent().is_none() && agent.agent().is_some());
     }
 }

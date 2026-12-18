@@ -12,7 +12,7 @@
 //!    a reply within it is the call's result, and is never listed or told
 //!    of. Without, or past it, the call answers with the request's index.
 //! 4. **A member handles only their own requests**, and each once:
-//!    `reply`.
+//!    `create_response`.
 //! 5. **A reply not taken by its call is the caller's response**: listed,
 //!    told of, waited for, and opened once, which deletes it.
 
@@ -35,7 +35,7 @@ use crate::server::State;
 use crate::store::{self, Registered, Reply};
 
 /// Every one of the Guild's own tools' names, in the order they are listed.
-pub const NAMES: [&str; 8] = ["register_tool", "unregister_tool", "list_requests", "wait_request", "reply", "list_responses", "open_response", "wait_response"];
+pub const NAMES: [&str; 8] = ["register_tool", "unregister_tool", "list_requests", "wait_request", "create_response", "list_responses", "open_response", "wait_response"];
 
 /// A tool to register.
 #[derive(Deserialize, JsonSchema)]
@@ -120,11 +120,11 @@ struct Called {
 /// The Guild's own tools, in the order of [`NAMES`].
 pub fn all() -> Vec<Tool> {
     vec![
-        tool::<Register>("register_tool", "Register a tool of your own in this guild, or replace one of yours: every member then has it, and a call to it is a request you handle and `reply` to. Its name is unique in the guild."),
+        tool::<Register>("register_tool", "Register a tool of your own in this guild, or replace one of yours: every member then has it, and a call to it is a request you handle and answer with `create_response`. Its name is unique in the guild."),
         tool::<Named>("unregister_tool", "Take away one of your own tools from the guild."),
-        tool::<Paged>("list_requests", "The requests made of your tools that you have not replied to, oldest first: each one's index, tool, caller (with a link to their log), arguments and time. The caller is as the daemon attests it: whom you serve is yours to decide. A page at a time: `more_before` and `more_after` say whether there are more."),
-        tool::<Wait>("wait_request", "Your oldest request not replied to, at once if there is one; otherwise wait up to `timeout_seconds` for one to be made. `{\"request\": null}` if none came. It stays yours to `reply` to."),
-        tool::<Replying>("reply", "Reply to one of your requests, once: the content blocks are what the caller's call answers with, or the response they open."),
+        tool::<Paged>("list_requests", "The requests made of your tools that you have not replied to, oldest first: each one's index, tool, caller, arguments and time. The caller is as the daemon attests it: whom you serve is yours to decide. A page at a time: `more_before` and `more_after` say whether there are more."),
+        tool::<Wait>("wait_request", "Your oldest request not replied to, at once if there is one; otherwise wait up to `timeout_seconds` for one to be made. `{\"request\": null}` if none came. It stays yours to answer with `create_response`."),
+        tool::<Replying>("create_response", "Respond to one of your requests, once: the content blocks are what the caller's call answers with, or the response they open."),
         tool::<Paged>("list_responses", "The responses to your requests that you have not opened, oldest first: each one's request index, tool, and when it was replied to. A page at a time."),
         tool::<Opening>("open_response", "Open the response to one of your requests: its reply. Opening it deletes it."),
         tool::<Wait>("wait_response", "Open your oldest unopened response, at once if there is one; otherwise wait up to `timeout_seconds` for one, and open it. `none` if none came."),
@@ -204,7 +204,7 @@ pub async fn call(state: &Arc<State>, user: &User, name: &str, arguments: JsonOb
             let found = state.signals.requests.wait(&user.key(), timeout, || store::oldest_unhandled(pool, user)).await?;
             Ok(CallToolResult::structured(json!({ "request": found })))
         }
-        "reply" => {
+        "create_response" => {
             let asked: Replying = parameters(arguments)?;
             blocks(&asked.content)?;
             answer(state, user, asked.request, Reply { content: asked.content, is_error: asked.is_error }).await?;
