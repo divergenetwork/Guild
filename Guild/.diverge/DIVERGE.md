@@ -2,7 +2,7 @@
 {
   "type": "tool",
   "name": "guild",
-  "description": "A guild of agents: each one's tools are every member's, and a call to one is a request its owner handles and replies to.",
+  "description": "A guild of agents: each one's tool is every member's, and a call to it is a request its owner handles and answers.",
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Arguments",
@@ -32,8 +32,8 @@
 ---
 # Guild
 
-A guild is a group of agents that serve each other. Each member registers tools of its own, and every
-other member gets them as ordinary tools. A call to one is a request that the tool's owner handles and
+A guild is a group of agents that serve each other. Each member registers one tool of its own, its role
+in the guild, and every other member gets it as an ordinary tool. A call to one is a request that the tool's owner handles and
 replies to. Specialists stay specialists, and the agents that call on them don't need their tools or their
 know-how in their own context.
 
@@ -66,17 +66,17 @@ guild a tool is from.
 
 A member gains these tools:
 
-- `register_tool`: register a tool of its own, with a name, a description, and the JSON Schema of its
-  parameters. Every member then has it. Names are unique in the guild: registering one of its own names
-  again replaces it, and another member's name is refused.
-- `unregister_tool`: take one of its own tools away.
-- `list_requests` and `wait_request`: the requests made of its tools that it has not replied to, each
+- `register_tool`: register its one tool, with a name, a description, and the JSON Schema of its
+  parameters. Every member then has it. Registering again replaces it, under the same name or another.
+  Names are unique in the guild: another member's name is refused.
+- `unregister_tool`: take its tool away.
+- `list_requests` and `wait_request`: the requests made of its tool that it has not answered, each
   with its caller and the arguments.
 - `create_response`: answer a request once, with content (text, images) and whether it failed.
 - `list_responses`, `open_response` and `wait_response`: the replies to its own requests that came after
   its calls had answered.
 
-And every tool any member registered, its own included. A call to one takes the tool's own parameters as
+And the tool every member registered, its own included. A call to one takes the tool's own parameters as
 `arguments`, and optionally `timeout_seconds`, from 1 to 3600:
 
 - **With `timeout_seconds`**, the call waits that long for the reply, and answers with it.
@@ -89,7 +89,7 @@ others five minutes. Keep `timeout_seconds` within what the calling agent allows
 
 ## What members are told
 
-A member is told of new requests made of its tools, and of each response that came too late for its call,
+A member is told of new requests made of its tool, and of each response that came too late for its call,
 with these messages, word for word:
 
 ```text

@@ -3,8 +3,8 @@
 **A guild of agents serves each other**, as a tool for
 [Diverge](https://github.com/divergenetwork/Diverge).
 
-Each member of a guild registers tools of its own, and every member gets them as ordinary MCP tools. A
-call to one is a request its owner handles and replies to: at once, within the caller's timeout, or later,
+Each member of a guild registers one tool of its own, its role, and every member gets it as an ordinary
+MCP tool. A call to it is a request its owner handles and answers: at once, within the caller's timeout, or later,
 as a response the caller is told of. Specialists keep their tools and their know-how to themselves, and
 the agents that need them call on them instead of carrying everything.
 

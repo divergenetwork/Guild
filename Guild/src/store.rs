@@ -5,8 +5,9 @@
 //! The rules:
 //!
 //! 1. **A tool is its name, its owner, its description and its schema.**
-//!    Names are unique: one owner's name is never another's. Its owner
-//!    registering it again replaces it.
+//!    A member has one tool at most, and names are unique: one member's
+//!    name is never another's. A member registering again replaces its
+//!    tool, under the same name or another.
 //! 2. **A request is made of one tool**, by one caller, of the tool's owner,
 //!    with its arguments, and numbered: its index. It is unhandled until its
 //!    owner replies, once.
@@ -32,7 +33,7 @@ const DDL: &str = "
 CREATE SCHEMA IF NOT EXISTS guild;
 CREATE TABLE IF NOT EXISTS guild.tools (
     name         TEXT PRIMARY KEY,
-    owner_key    TEXT NOT NULL,
+    owner_key    TEXT NOT NULL UNIQUE,
     owner        JSONB NOT NULL,
     description  TEXT NOT NULL,
     input_schema JSONB NOT NULL,
@@ -100,36 +101,36 @@ pub async fn tool(pool: &PgPool, name: &str) -> Result<Option<Registered>, Failu
     Ok(row.map(|(name, owner, description, input_schema)| Registered { name, owner: owner.0, description, input_schema: input_schema.0 }))
 }
 
-/// A tool registered by `owner`, or its own replaced: rule 1. Refused where
-/// another owns the name. Whether it replaced one.
-pub async fn register(pool: &PgPool, tool: &Registered) -> Result<bool, Failure> {
-    let row: Option<(bool,)> = sqlx::query_as(
-        "INSERT INTO guild.tools (name, owner_key, owner, description, input_schema) VALUES ($1, $2, $3, $4, $5) \
-         ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description, input_schema = EXCLUDED.input_schema, registered = now() \
-         WHERE guild.tools.owner_key = EXCLUDED.owner_key \
-         RETURNING (xmax <> 0)",
-    )
-    .bind(&tool.name)
-    .bind(tool.owner.key())
-    .bind(Json(&tool.owner))
-    .bind(&tool.description)
-    .bind(Json(&tool.input_schema))
-    .fetch_optional(pool)
-    .await?;
-    match row {
-        Some((replaced,)) => Ok(replaced),
-        None => Err(refused!("another member of the guild has registered a tool named {:?}", tool.name)),
+/// `owner`'s one tool registered, replacing the one it had, under the same
+/// name or another: rule 1. Refused where another member owns the name.
+/// The name of the tool it replaced, if any.
+pub async fn register(pool: &PgPool, tool: &Registered) -> Result<Option<String>, Failure> {
+    let mut transaction = pool.begin().await?;
+    let holder: Option<String> = sqlx::query_scalar("SELECT owner_key FROM guild.tools WHERE name = $1 FOR UPDATE").bind(&tool.name).fetch_optional(&mut *transaction).await?;
+    if holder.is_some_and(|holder| holder != tool.owner.key()) {
+        return Err(refused!("another member of the guild has registered a tool named {:?}", tool.name));
     }
+    let replaced: Option<String> = sqlx::query_scalar("DELETE FROM guild.tools WHERE owner_key = $1 RETURNING name").bind(tool.owner.key()).fetch_optional(&mut *transaction).await?;
+    sqlx::query("INSERT INTO guild.tools (name, owner_key, owner, description, input_schema) VALUES ($1, $2, $3, $4, $5)")
+        .bind(&tool.name)
+        .bind(tool.owner.key())
+        .bind(Json(&tool.owner))
+        .bind(&tool.description)
+        .bind(Json(&tool.input_schema))
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| match &error {
+            sqlx::Error::Database(database) if database.is_unique_violation() => refused!("another member of the guild has registered a tool named {:?}", tool.name),
+            _ => Failure::from(error),
+        })?;
+    transaction.commit().await?;
+    Ok(replaced)
 }
 
-/// `owner`'s tool named `name` taken away; refused where `owner` has none
-/// of that name.
-pub async fn unregister(pool: &PgPool, owner: &User, name: &str) -> Result<(), Failure> {
-    let removed = sqlx::query("DELETE FROM guild.tools WHERE name = $1 AND owner_key = $2").bind(name).bind(owner.key()).execute(pool).await?;
-    if removed.rows_affected() == 0 {
-        return Err(refused!("you have registered no tool named {name:?}"));
-    }
-    Ok(())
+/// `owner`'s tool taken away: its name. Refused where `owner` has none.
+pub async fn unregister(pool: &PgPool, owner: &User) -> Result<String, Failure> {
+    let removed: Option<String> = sqlx::query_scalar("DELETE FROM guild.tools WHERE owner_key = $1 RETURNING name").bind(owner.key()).fetch_optional(pool).await?;
+    removed.ok_or_else(|| refused!("you have no tool registered in this guild"))
 }
 
 /// Every tool `owner` registered taken away: the names.

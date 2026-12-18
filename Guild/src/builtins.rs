@@ -3,8 +3,9 @@
 //!
 //! The rules:
 //!
-//! 1. **A member registers tools of their own**, and replaces or takes away
-//!    only their own. The tool list is said to have changed at each.
+//! 1. **A member registers one tool of their own**, its role in the guild,
+//!    and replaces or takes away only that one. The tool list is said to
+//!    have changed at each.
 //! 2. **A call to a registered tool is a request** of its owner, its
 //!    arguments checked first. Its owner is told, and its owner's waits
 //!    wake.
@@ -37,12 +38,12 @@ use crate::store::{self, Registered, Reply};
 /// Every one of the Guild's own tools' names, in the order they are listed.
 pub const NAMES: [&str; 8] = ["register_tool", "unregister_tool", "list_requests", "wait_request", "create_response", "list_responses", "open_response", "wait_response"];
 
-/// A tool to register.
+/// Your tool, to register.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Register {
     /// The tool's name, 1 to 48 letters, digits, `_` and `-`, unique in the
-    /// guild: one of your own is replaced, another member's is refused.
+    /// guild: another member's is refused.
     pub name: String,
     /// What the tool does, as the members who may call it read it: 1 to
     /// 2048 characters.
@@ -53,13 +54,10 @@ pub struct Register {
     pub input_schema: JsonObject,
 }
 
-/// One of your own tools, by name.
+/// Nothing.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Named {
-    /// The tool's name.
-    pub name: String,
-}
+pub struct Nothing {}
 
 /// A page of a list, by index.
 #[derive(Deserialize, JsonSchema)]
@@ -120,8 +118,8 @@ struct Called {
 /// The Guild's own tools, in the order of [`NAMES`].
 pub fn all() -> Vec<Tool> {
     vec![
-        tool::<Register>("register_tool", "Register a tool of your own in this guild, or replace one of yours: every member then has it, and a call to it is a request you handle and answer with `create_response`. Its name is unique in the guild."),
-        tool::<Named>("unregister_tool", "Take away one of your own tools from the guild."),
+        tool::<Register>("register_tool", "Register your tool in this guild: your one role here. Every member then has it, and a call to it is a request you handle and answer with `create_response`. Registering again replaces it, under the same name or another. Its name is unique in the guild."),
+        tool::<Nothing>("unregister_tool", "Take your tool away from the guild."),
         tool::<Paged>("list_requests", "The requests made of your tools that you have not replied to, oldest first: each one's index, tool, caller, arguments and time. The caller is as the daemon attests it: whom you serve is yours to decide. A page at a time: `more_before` and `more_after` say whether there are more."),
         tool::<Wait>("wait_request", "Your oldest request not replied to, at once if there is one; otherwise wait up to `timeout_seconds` for one to be made. `{\"request\": null}` if none came. It stays yours to answer with `create_response`."),
         tool::<Replying>("create_response", "Respond to one of your requests, once: the content blocks are what the caller's call answers with, or the response they open."),
@@ -187,10 +185,10 @@ pub async fn call(state: &Arc<State>, user: &User, name: &str, arguments: JsonOb
             Ok(CallToolResult::structured(json!({ "registered": asked.name, "replaced": replaced })))
         }
         "unregister_tool" => {
-            let asked: Named = parameters(arguments)?;
-            store::unregister(pool, user, &asked.name).await?;
+            let _: Nothing = parameters(arguments)?;
+            let name = store::unregister(pool, user).await?;
             state.peers.tools_changed().await;
-            Ok(CallToolResult::structured(json!({ "unregistered": asked.name })))
+            Ok(CallToolResult::structured(json!({ "unregistered": name })))
         }
         "list_requests" => {
             let asked: Paged = parameters(arguments)?;
