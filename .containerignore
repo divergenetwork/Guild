@@ -2,3 +2,5 @@
 # Containerfile, and `target` alone is gigabytes.
 **/target
 .git
+**/node_modules
+**/dist

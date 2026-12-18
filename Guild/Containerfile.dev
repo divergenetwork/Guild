@@ -1,0 +1,42 @@
+# Guild for developing its frontend: the program built with its `dev`
+# feature, and the page rebuilt inside the container on every change to its
+# source, with every open page told to reload. Never released: the release
+# is `Containerfile`, which has none of this.
+#
+# Build from the repository's root, which is the context:
+#
+#     podman build -f Guild/Containerfile.dev .
+#
+# Or on a Diverge provider, with `diverge run images build`: see
+# DEVELOPMENT.md.
+
+# rust:1.98.0-alpine3.24, as the release builds with.
+FROM docker.io/library/rust:1.98.0-alpine3.24@sha256:a10e64dd139b7387337c7fbe8aca31b959b57b2fd4c8ae20a02cf1d6ea424dce AS build
+
+RUN apk add --no-cache build-base
+
+WORKDIR /build
+
+COPY Cargo.toml Cargo.lock ./
+COPY Guild Guild
+
+RUN cargo build --release --locked -p guild --features dev
+
+# node:22-alpine3.22, as the release builds the frontend with. It stays, to
+# rebuild the page while the container runs.
+FROM docker.io/library/node:22-alpine3.22@sha256:cd7807368cf24826297cbad5dca1a44972ccfd770647db52a8c7589eb4599ac8
+
+WORKDIR /frontend
+
+COPY Guild/frontend/package.json Guild/frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY Guild/frontend ./
+RUN npx vite build --mode development --outDir /usr/share/guild/frontend --emptyOutDir
+
+COPY --from=build /build/target/release/guild /usr/local/bin/guild
+COPY Guild/dev/entrypoint.sh /usr/local/bin/guild-dev
+RUN chmod +x /usr/local/bin/guild-dev
+
+COPY Guild/.diverge /.diverge
+
+ENTRYPOINT ["/usr/local/bin/guild-dev"]

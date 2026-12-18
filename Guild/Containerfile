@@ -14,6 +14,17 @@
 # Base images are pinned by digest, so the same source builds the same
 # image. Change them deliberately.
 
+# node:22-alpine3.22: the frontend's build, which makes the static files
+# the browser draws the page from. Only its output goes on.
+FROM docker.io/library/node:22-alpine3.22@sha256:cd7807368cf24826297cbad5dca1a44972ccfd770647db52a8c7589eb4599ac8 AS frontend
+
+WORKDIR /frontend
+
+COPY Guild/frontend/package.json Guild/frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY Guild/frontend ./
+RUN npm run build
+
 # rust:1.98.0-alpine3.24: the musl toolchain is the image's default
 # target, so what it builds runs on the Alpine below.
 FROM docker.io/library/rust:1.98.0-alpine3.24@sha256:a10e64dd139b7387337c7fbe8aca31b959b57b2fd4c8ae20a02cf1d6ea424dce AS build
@@ -32,6 +43,9 @@ RUN cargo build --release --locked -p guild
 FROM docker.io/library/alpine@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
 
 COPY --from=build /build/target/release/guild /usr/local/bin/guild
+
+# The frontend's built files, read from disk as the browser asks for them.
+COPY --from=frontend /frontend/dist /usr/share/guild/frontend
 
 # What the image says of itself: its type, its name, the schema of its
 # arguments, what it needs, and its icons, read by the registry when the
