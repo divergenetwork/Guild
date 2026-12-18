@@ -34,11 +34,12 @@ pub fn own(registered: &Request) -> reference::Tool {
 }
 
 /// What the Guild asks of the daemon: its own record, for the agents
-/// that have it; and to message them, for the notices.
+/// that have it; to read them, for their names on the frontend; and to
+/// message them, for the notices.
 fn permissions() -> Vec<Grant> {
     vec![
         Grant::Tools(tools::Permission::Over { actions: vec![tools::Over::Get], within: tools::Within::Itself }),
-        Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Message], within: agents::Within::Attached }),
+        Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Get, agents::Over::Message], within: agents::Within::Attached }),
     ]
 }
 

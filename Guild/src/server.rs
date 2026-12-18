@@ -27,6 +27,7 @@ use crate::builtins;
 use crate::caller;
 use crate::daemon::Daemon;
 use crate::failure::Failure;
+use crate::live::Live;
 use crate::members::{self, Members};
 use crate::notices;
 use crate::peers::Peers;
@@ -50,6 +51,8 @@ pub struct State {
     pub signals: Signals,
     /// Who is in the guild.
     pub members: Members,
+    /// What happens, for the frontend.
+    pub live: Live,
 }
 
 /// The server one MCP session is served by: every session is a clone of
@@ -132,6 +135,7 @@ impl ServerHandler for Guild {
             Err(failure) => return Ok(CallToolResponse::from(CallToolResult::error(vec![ContentBlock::text(failure.to_string())]))),
         };
         tokio::spawn(members::sync(self.state.clone()));
+        tokio::spawn(members::seen(self.state.clone(), user.clone()));
         let name = request.name.to_string();
         let arguments = request.arguments.unwrap_or_default();
         let outcome = if builtins::NAMES.contains(&name.as_str()) {

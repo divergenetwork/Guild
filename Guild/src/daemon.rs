@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use diverge_sdk::container_proxy::inside::Client;
 use diverge_sdk::container_proxy::inside::register::request::Request;
-use diverge_sdk::daemon::endpoints::agents::message;
+use diverge_sdk::daemon::endpoints::agents::{self, message};
 use diverge_sdk::daemon::endpoints::tools;
 use diverge_sdk::daemon::reference;
 use diverge_sdk::wire::client::handle::Handle;
@@ -57,6 +57,20 @@ impl Daemon {
             }
         };
         Ok(found.agents.iter().map(|attached| User::Agent { template: attached.agent.template.clone(), index: attached.agent.index as i64 }).collect())
+    }
+
+    /// The agent's name, where it has one.
+    pub async fn name(&self, client: &Client, agent: reference::Agent) -> Result<Option<String>, Failure> {
+        let handle = self.handle(client).await?;
+        let request = agents::get::client::request::Frame { agent, relay: None };
+        match agents::get::client::execute::execute(&handle, &request).await {
+            Ok(agents::get::server::response::Frame::Found(found)) => Ok(found.name),
+            Ok(_) => Ok(None),
+            Err(error) => {
+                self.forget().await;
+                Err(Failure::Daemon(error.to_string()))
+            }
+        }
     }
 
     /// Send the agent `text` as a chat message, unwatched: `Ok` once the

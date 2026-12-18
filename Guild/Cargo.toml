@@ -14,6 +14,12 @@ repository.workspace = true
 name = "guild"
 path = "src/main.rs"
 
+[features]
+# Development of the frontend: the program tells every open page to reload
+# when the page's files are built again (`Containerfile.dev`). Off in every
+# release: nothing of it is in a released image.
+dev = []
+
 [dependencies]
 diverge-sdk = { workspace = true }
 axum = { workspace = true }

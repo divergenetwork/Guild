@@ -16,6 +16,8 @@ mod builtins;
 mod caller;
 mod daemon;
 mod failure;
+mod frontend;
+mod live;
 mod members;
 mod notices;
 mod paging;
@@ -62,9 +64,9 @@ fn main() {
 /// registration, and the MCP server at `/mcp`.
 async fn serve() {
     let state = Arc::new(State::default());
-    let server = Guild::new(state);
+    let server = Guild::new(Arc::clone(&state));
     let mcp = StreamableHttpService::new(move || Ok(server.clone()), sessions(), StreamableHttpServerConfig::default());
-    let app = axum::Router::new().route("/register", axum::routing::post(register::register)).nest_service("/mcp", mcp);
+    let app = axum::Router::new().route("/register", axum::routing::post(register::register)).nest_service("/mcp", mcp).merge(frontend::routes(state));
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", diverge_sdk::container_proxy::inside::port())).await.expect("the port could not be bound");
     axum::serve(listener, app).await.expect("the server stopped unexpectedly");
 }

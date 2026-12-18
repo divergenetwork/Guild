@@ -26,7 +26,10 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use chrono::Utc;
+
 use crate::caller::User;
+use crate::live::Event;
 use crate::failure::{Failure, refused};
 use crate::notices;
 use crate::paging;
@@ -180,14 +183,16 @@ pub async fn call(state: &Arc<State>, user: &User, name: &str, arguments: JsonOb
             schema::description(&asked.description)?;
             let input_schema = Value::Object(asked.input_schema);
             schema::schema(&input_schema)?;
-            let replaced = store::register(pool, &Registered { name: asked.name.clone(), owner: user.clone(), description: asked.description, input_schema }).await?;
+            let replaced = store::register(pool, &Registered { name: asked.name.clone(), owner: user.clone(), description: asked.description.clone(), input_schema }).await?;
             state.peers.tools_changed().await;
+            state.live.say(Event::Registered { at: Utc::now(), member: user.key(), tool: asked.name.clone(), description: asked.description }).await;
             Ok(CallToolResult::structured(json!({ "registered": asked.name, "replaced": replaced })))
         }
         "unregister_tool" => {
             let _: Nothing = parameters(arguments)?;
             let name = store::unregister(pool, user).await?;
             state.peers.tools_changed().await;
+            state.live.say(Event::Unregistered { at: Utc::now(), member: user.key() }).await;
             Ok(CallToolResult::structured(json!({ "unregistered": name })))
         }
         "list_requests" => {
@@ -239,6 +244,7 @@ pub async fn request(state: &Arc<State>, user: &User, tool: &Registered, argumen
     schema::arguments(&validator, &tool.name, &called.arguments)?;
     let pool = state.store.pool(&state.client).await?;
     let index = store::make(pool, &tool.name, &tool.owner, user, &called.arguments).await?;
+    state.live.say(Event::Requested { at: Utc::now(), index, caller: user.key(), owner: tool.owner.key(), tool: tool.name.clone() }).await;
     // Rule 3: the call takes its place before its owner can hear of it.
     let waiting = match timeout {
         Some(_) => Some(state.signals.await_reply(index).await),
@@ -272,10 +278,14 @@ pub async fn request(state: &Arc<State>, user: &User, tool: &Registered, argumen
 pub async fn answer(state: &Arc<State>, owner: &User, index: i64, reply: Reply) -> Result<(), Failure> {
     let pool = state.store.pool(&state.client).await?;
     let replied = store::reply(pool, owner, index, &reply).await?;
+    let is_error = reply.is_error;
+    let said = |direct: bool| Event::Responded { at: Utc::now(), index, caller: replied.caller.key(), owner: owner.key(), tool: replied.tool.clone(), is_error, direct };
     if state.signals.give_reply(index, reply).await {
+        state.live.say(said(true)).await;
         store::forget(pool, index).await?;
         return Ok(());
     }
+    state.live.say(said(false)).await;
     state.signals.responses.ring(&replied.caller.key()).await;
     let tag = register::arguments().map(|arguments| arguments.tag()).unwrap_or_else(|| "Guild".to_string());
     tokio::spawn({

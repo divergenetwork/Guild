@@ -20,7 +20,10 @@ use serde_json::json;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
+use chrono::Utc;
+
 use crate::builtins;
+use crate::live::Event;
 use crate::caller::User;
 use crate::failure::Failure;
 use crate::register;
@@ -60,6 +63,9 @@ pub async fn sync(state: Arc<State>) {
 async fn synced(state: &Arc<State>) -> Result<(), Failure> {
     let registered = register::registered().ok_or(Failure::Unregistered)?;
     let present = state.daemon.agents(&state.client, registered).await?;
+    for agent in &present {
+        seen(Arc::clone(state), agent.clone()).await;
+    }
     let pool = state.store.pool(&state.client).await?;
     let owners: Vec<User> = store::owners(pool).await?.into_iter().filter(|owner| owner.agent().is_some()).collect();
     let gone = {
@@ -82,12 +88,25 @@ async fn synced(state: &Arc<State>) -> Result<(), Failure> {
     Ok(())
 }
 
+/// `user` seen in the guild, for the frontend: by its name, where it is
+/// an agent the daemon names and its name is not known yet.
+pub async fn seen(state: Arc<State>, user: User) {
+    let known = state.live.members().await.into_iter().any(|member| member.key == user.key() && member.label != crate::live::fallback(&user));
+    let name = match (known, user.agent()) {
+        (false, Some(agent)) => state.daemon.name(&state.client, agent).await.ok().flatten(),
+        _ => None,
+    };
+    state.live.seen(&user, name).await;
+}
+
 /// `owner` left: rule 4.
 pub async fn leave(state: &Arc<State>, owner: &User) -> Result<(), Failure> {
     let pool = state.store.pool(&state.client).await?;
     if !store::unregister_all(pool, owner).await?.is_empty() {
         state.peers.tools_changed().await;
     }
+    state.live.gone(owner).await;
+    state.live.say(Event::Left { at: Utc::now(), member: owner.key() }).await;
     for (index, _, tool) in store::orphaned(pool, owner).await? {
         let reply = Reply { content: vec![json!({ "type": "text", "text": format!("{owner} left the guild, so request {index} of {tool} will not be answered.") })], is_error: true };
         builtins::answer(state, owner, index, reply).await?;
