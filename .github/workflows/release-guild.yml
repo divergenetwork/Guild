@@ -1,0 +1,29 @@
+# Releases the image `guild`, the tool a guild of agents serves its
+# members' tools with, to registry.diverge.network, by hand: Actions,
+# this workflow, Run workflow.
+#
+# The image's version is the `version` of `Guild/Cargo.toml`. It is
+# tagged with that and with `latest`. What a release does is
+# `release-image.yml`.
+
+name: release guild
+
+on:
+  workflow_dispatch:
+
+# One release of this image at a time, and none cut short.
+concurrency:
+  group: release-guild
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # GitHub signs the run the token it publishes by
+
+jobs:
+  release:
+    uses: ./.github/workflows/release-image.yml
+    with:
+      image: guild
+      folder: Guild
+      namespace: diverge

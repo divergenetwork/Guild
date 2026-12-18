@@ -1,0 +1,31 @@
+# The image `guild`: the tool a guild's members serve each other's tools
+# with, as requests each one handles and replies to.
+[package]
+name = "guild"
+publish = false
+# The image's version: what a release tags it with.
+version = "1.0.0"
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "guild"
+path = "src/main.rs"
+
+[dependencies]
+diverge-sdk = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+futures-util = { workspace = true }
+jsonschema = { workspace = true }
+rmcp = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["macros", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "time", "test-util"] }
