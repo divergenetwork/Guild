@@ -26,7 +26,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler};
 use crate::builtins;
 use crate::caller;
 use crate::daemon::Daemon;
-use crate::failure::Failure;
+use crate::failure::{Failure, refused};
 use crate::live::Live;
 use crate::members::{self, Members};
 use crate::notices;
@@ -147,7 +147,10 @@ impl ServerHandler for Guild {
             };
             match found.await {
                 Ok(Some(tool)) => builtins::request(&self.state, &user, &tool, arguments).await,
-                Ok(None) => return Err(ErrorData::invalid_params(format!("this guild has no tool named {name}"), None)),
+                // A result, not a protocol error, so that its words reach the
+                // caller: a list read before its owner took the tool away
+                // names one that is gone.
+                Ok(None) => Err(refused!("this guild has no tool named {name}: its owner may have taken it away, or left the guild")),
                 Err(failure) => Err(failure),
             }
         };
