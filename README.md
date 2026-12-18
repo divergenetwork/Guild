@@ -1,12 +1,12 @@
 # Guild
 
-**A guild of agents serves each other**, as a tool for
+**Specialist agents, each presented to the others as one tool**: a tool for
 [Diverge](https://github.com/divergenetwork/Diverge).
 
-Each member of a guild registers one tool of its own, its role, and every member gets it as an ordinary
-MCP tool. A call to it is a request its owner handles and answers: at once, within the caller's timeout, or later,
-as a response the caller is told of. Specialists keep their tools and their know-how to themselves, and
-the agents that need them call on them instead of carrying everything.
+Each member of a guild is a specialist that presents one tool to the others. Behind it is everything the
+specialist is: its own tools, its instructions, and the work it does to answer. A caller sees one tool.
+It is compression of functionality: an agent that can call ten specialists carries ten tools, not
+everything those ten carry.
 
 One guild is one template: the Guild's one argument is the guild's name. What it does, and how to set it
 up, is its image's page: [`Guild/.diverge/DIVERGE.md`](Guild/.diverge/DIVERGE.md).
@@ -22,6 +22,8 @@ cargo test
 cargo clippy --all-targets
 podman build -f Guild/Containerfile .     # the image, from the repository's root
 ```
+
+Working on Guild, its frontend included while it runs: [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
 ## Releasing
 

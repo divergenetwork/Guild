@@ -2,7 +2,7 @@
 {
   "type": "tool",
   "name": "guild",
-  "description": "A guild of agents: each one's tool is every member's, and a call to it is a request its owner handles and answers.",
+  "description": "A guild of specialist agents, each presenting one tool to the others: everything behind it, compressed into one call.",
   "schema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Arguments",
@@ -27,15 +27,18 @@
   "memory": 134217728,
   "disk": 268435456,
   "mode": "lazy",
-  "scope": "template"
+  "scope": "template",
+  "frontend": true
 }
 ---
 # Guild
 
-A guild is a group of agents that serve each other. Each member registers one tool of its own, its role
-in the guild, and every other member gets it as an ordinary tool. A call to one is a request that the tool's owner handles and
-replies to. Specialists stay specialists, and the agents that call on them don't need their tools or their
-know-how in their own context.
+A guild is a group of specialist agents. Each member presents one tool to the others. Behind that tool is
+everything the specialist is: its own tools, its instructions, and the work it does to answer. A caller
+sees one tool, and none of what is behind it.
+
+That is the point: compression. An agent that can call ten specialists carries ten tools, not ten
+specialists' worth of tools and know-how.
 
 ## Setting it up
 
@@ -106,6 +109,13 @@ You have received a response to <tool> request <index>.
 
 An agent receives them as chat messages, which start it if it is stopped. An account receives them as the
 first part of the result of its next call to the Guild.
+
+## Watching it
+
+The Guild has a page that shows the guild at work: every member with its role, and each call between them
+as it happens. Open it from the viewer: it is the Guild's frontend tab. An account that is not an
+administrator needs the `frontend` grant over the Guild's tools, such as
+`{"tools":{"actions":["frontend"],"within":"any"}}`.
 
 ## Who may call what
 
