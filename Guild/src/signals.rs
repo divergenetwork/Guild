@@ -1,0 +1,148 @@
+//! What a wait waits on, in memory: a bell per member for their requests,
+//! a bell per member for their responses, and a place per call that waits
+//! for its own reply.
+//!
+//! The rules:
+//!
+//! 1. **A bell rings** whenever what it is for may have changed: a request
+//!    made of its member, a response come to them. A wait looks, and looks
+//!    again at each ring, until it finds what it waits for or its time is
+//!    up, and looks once more then.
+//! 2. **A call waiting for its reply** is registered by its request's index.
+//!    A reply first goes there: taken, it is the call's, and is never
+//!    listed. A call whose time is up takes its place back first, and then
+//!    takes a reply handed over at that same moment, so a reply is never
+//!    lost between the two.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::time::Duration;
+
+use tokio::sync::{Mutex, oneshot, watch};
+
+use crate::failure::Failure;
+use crate::store::Reply;
+
+/// Every bell, and every call waiting for its reply.
+#[derive(Default)]
+pub struct Signals {
+    pub requests: Bells,
+    pub responses: Bells,
+    direct: Mutex<HashMap<i64, oneshot::Sender<Reply>>>,
+}
+
+/// One bell per member, by their key: rule 1.
+#[derive(Default)]
+pub struct Bells {
+    bells: Mutex<HashMap<String, watch::Sender<u64>>>,
+}
+
+impl Bells {
+    /// The bell of `key`, to wait on.
+    pub async fn subscribe(&self, key: &str) -> watch::Receiver<u64> {
+        self.bells.lock().await.entry(key.to_string()).or_insert_with(|| watch::channel(0).0).subscribe()
+    }
+
+    /// Ring the bell of `key`.
+    pub async fn ring(&self, key: &str) {
+        if let Some(bell) = self.bells.lock().await.get(key) {
+            bell.send_modify(|rung| *rung = rung.wrapping_add(1));
+        }
+    }
+
+    /// Look with `look` until it finds something, or `timeout` is up:
+    /// rule 1. The bell is subscribed to before the first look, so a ring
+    /// between a look and the wait is not missed.
+    pub async fn wait<T, F, Looked>(&self, key: &str, timeout: Duration, mut look: F) -> Result<Option<T>, Failure>
+    where
+        F: FnMut() -> Looked,
+        Looked: Future<Output = Result<Option<T>, Failure>>,
+    {
+        let mut bell = self.subscribe(key).await;
+        let deadline = tokio::time::Instant::now() + timeout;
+        loop {
+            if let Some(found) = look().await? {
+                return Ok(Some(found));
+            }
+            tokio::select! {
+                () = tokio::time::sleep_until(deadline) => return look().await,
+                rung = bell.changed() => {
+                    if rung.is_err() {
+                        return look().await;
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Signals {
+    /// A call waits for the reply to request `index`: rule 2.
+    pub async fn await_reply(&self, index: i64) -> oneshot::Receiver<Reply> {
+        let (sender, receiver) = oneshot::channel();
+        self.direct.lock().await.insert(index, sender);
+        receiver
+    }
+
+    /// A reply to request `index`, given to the call waiting for it, if one
+    /// does: whether it was taken (rule 2).
+    pub async fn give_reply(&self, index: i64, reply: Reply) -> bool {
+        let Some(waiting) = self.direct.lock().await.remove(&index) else {
+            return false;
+        };
+        waiting.send(reply).is_ok()
+    }
+
+    /// The call waiting for request `index` stops waiting: rule 2.
+    pub async fn stop_waiting(&self, index: i64) {
+        self.direct.lock().await.remove(&index);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use serde_json::json;
+
+    use super::*;
+
+    fn reply() -> Reply {
+        Reply { content: vec![json!({ "type": "text", "text": "done" })], is_error: false }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_finds_what_arrives_and_gives_up_at_its_time() {
+        let bells = Arc::new(Bells::default());
+        let found = Arc::new(AtomicU32::new(0));
+        let waiting = tokio::spawn({
+            let (bells, found) = (bells.clone(), found.clone());
+            async move { bells.wait("ann", Duration::from_secs(60), || { let found = found.clone(); async move { Ok(Some(found.load(Ordering::Relaxed)).filter(|n| *n > 0)) } }).await }
+        });
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        found.store(7, Ordering::Relaxed);
+        bells.ring("ann").await;
+        assert_eq!(waiting.await.expect("joined").expect("looked"), Some(7));
+        let nothing: Option<u32> = bells.wait("bob", Duration::from_secs(10), || async { Ok(None) }).await.expect("looked");
+        assert_eq!(nothing, None);
+    }
+
+    #[tokio::test]
+    async fn a_reply_goes_to_the_call_that_waits_and_only_once() {
+        let signals = Signals::default();
+        let receiver = signals.await_reply(4).await;
+        assert!(signals.give_reply(4, reply()).await, "the waiting call takes it");
+        assert_eq!(receiver.await.expect("given"), reply());
+        assert!(!signals.give_reply(4, reply()).await, "no one waits any more");
+    }
+
+    #[tokio::test]
+    async fn a_call_that_stopped_waiting_takes_nothing() {
+        let signals = Signals::default();
+        let receiver = signals.await_reply(5).await;
+        signals.stop_waiting(5).await;
+        assert!(!signals.give_reply(5, reply()).await, "the reply is the caller's to open later");
+        drop(receiver);
+    }
+}
