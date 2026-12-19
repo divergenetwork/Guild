@@ -9,9 +9,7 @@
 //!    wrapped ([`schema::served`]). Its list changes, and says so.
 //! 3. **Every call is from an agent or an account**, as the daemon
 //!    attests; a call from anyone else is refused.
-//! 4. **An account's call answers with the notices owed to it first**
-//!    ([`notices`]).
-//! 5. **Every call reads who is in the guild**, at most once a
+//! 4. **Every call reads who is in the guild**, at most once a
 //!    [`SYNC`](members::SYNC), beside it ([`members`]).
 
 use std::sync::Arc;
@@ -29,7 +27,6 @@ use crate::daemon::Daemon;
 use crate::failure::{Failure, refused};
 use crate::live::Live;
 use crate::members::{self, Members};
-use crate::notices;
 use crate::peers::Peers;
 use crate::register;
 use crate::schema;
@@ -154,13 +151,7 @@ impl ServerHandler for Guild {
                 Err(failure) => Err(failure),
             }
         };
-        let mut result = outcome.unwrap_or_else(|failure| CallToolResult::error(vec![ContentBlock::text(failure.to_string())]));
-        let owed = notices::owed(&self.state, &user).await;
-        if !owed.is_empty() {
-            let mut content: Vec<ContentBlock> = owed.into_iter().map(ContentBlock::text).collect();
-            content.append(&mut result.content);
-            result.content = content;
-        }
+        let result = outcome.unwrap_or_else(|failure| CallToolResult::error(vec![ContentBlock::text(failure.to_string())]));
         Ok(CallToolResponse::from(result))
     }
 }

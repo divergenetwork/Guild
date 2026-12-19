@@ -107,8 +107,8 @@ You have received a response to <tool> request <index>.
 </Guild-<name>>
 ```
 
-An agent receives them as chat messages, which start it if it is stopped. An account receives them as the
-first part of the result of its next call to the Guild.
+An agent receives them as chat messages, which start it if it is stopped. An account is not told: it waits
+for its requests and responses, or lists them.
 
 ## Watching it
 

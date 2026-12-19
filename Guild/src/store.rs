@@ -1,6 +1,5 @@
 //! What the Guild keeps, in its template's compartment, schema `guild`: the
-//! registered tools, the requests and their responses, and the notices
-//! owed to accounts.
+//! registered tools, and the requests and their responses.
 //!
 //! The rules:
 //!
@@ -14,7 +13,6 @@
 //! 3. **A reply is a response**, the caller's, until the caller opens it,
 //!    which deletes the request; or until it is given straight to the call
 //!    that waited for it, which deletes it at once.
-//! 4. **A notice owed to an account** is kept until its next call takes it.
 
 use chrono::{DateTime, Utc};
 use diverge_sdk::container_proxy::inside::{Client, Scope};
@@ -53,11 +51,6 @@ CREATE TABLE IF NOT EXISTS guild.requests (
 );
 CREATE INDEX IF NOT EXISTS requests_unhandled ON guild.requests (owner_key, id) WHERE replied IS NULL;
 CREATE INDEX IF NOT EXISTS requests_responses ON guild.requests (caller_key, id) WHERE replied IS NOT NULL;
-CREATE TABLE IF NOT EXISTS guild.notices (
-    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    account_key TEXT NOT NULL,
-    text        TEXT NOT NULL
-);
 ";
 
 /// The pool, made, and the schema with it, on first use.
@@ -263,18 +256,4 @@ pub async fn open_oldest(pool: &PgPool, caller: &User) -> Result<Option<Opened>,
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(index, tool, reply)| (index, tool, reply.0)))
-}
-
-/// A notice owed to an account: rule 4.
-pub async fn owe(pool: &PgPool, account: &User, text: &str) -> Result<(), Failure> {
-    sqlx::query("INSERT INTO guild.notices (account_key, text) VALUES ($1, $2)").bind(account.key()).bind(text).execute(pool).await?;
-    Ok(())
-}
-
-/// The notices owed to an account, taken, oldest first: rule 4.
-pub async fn owed(pool: &PgPool, account: &User) -> Result<Vec<String>, Failure> {
-    let rows: Vec<(i64, String)> = sqlx::query_as("DELETE FROM guild.notices WHERE account_key = $1 RETURNING id, text").bind(account.key()).fetch_all(pool).await?;
-    let mut rows = rows;
-    rows.sort_by_key(|(id, _)| *id);
-    Ok(rows.into_iter().map(|(_, text)| text).collect())
 }
