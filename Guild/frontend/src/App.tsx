@@ -245,7 +245,11 @@ function describe(event: GuildEvent, label: (key: string) => string) {
       return (
         <>
           <b>{label(event.owner)}</b> {event.is_error ? "failed" : "answered"} <b>{label(event.caller)}</b> <span className="index">#{event.index}</span>
-          {!event.direct && <span className="later">later</span>}
+          {event.direct ? (
+            <span className="delivery direct" title="The caller was still waiting: the answer was its call's result">in time</span>
+          ) : (
+            <span className="delivery later" title="The caller's call had returned: the answer waits in its responses, and it was told">delivered later</span>
+          )}
         </>
       );
     case "registered":
