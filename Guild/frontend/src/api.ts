@@ -1,6 +1,6 @@
 // What the Guild's API answers: the guild now, and what happens in it.
 
-export type Kind = "agent" | "account";
+export type Kind = "agent";
 
 export interface Tool {
   name: string;

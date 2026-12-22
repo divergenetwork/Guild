@@ -94,7 +94,7 @@ export function App() {
 
   const label = useMemo(() => {
     const labels = new Map(members.map((member) => [member.key, member.label]));
-    return (key: string) => labels.get(key) ?? key.replace(/^(agent|account) /, "");
+    return (key: string) => labels.get(key) ?? key.replace(/^agent /, "");
   }, [members]);
 
   const stats = useMemo(() => {
@@ -162,7 +162,6 @@ export function App() {
             <span><i className="dot response" />response</span>
             <span><i className="dot error" />failure</span>
             <span><i className="dot agent" />agent</span>
-            <span><i className="dot account" />account</span>
           </div>
           <AnimatePresence>
             {hovered && hover && (

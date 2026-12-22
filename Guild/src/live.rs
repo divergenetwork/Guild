@@ -8,8 +8,8 @@
 //! 2. **The latest [`KEPT`] events are kept**, in memory, for a page that
 //!    opens to show what just happened. A restart forgets them.
 //! 3. **The members are kept as they are seen**: the agents that have the
-//!    Guild, everyone who owns a tool, and every account that has called;
-//!    each agent by its name where the daemon gives one.
+//!    Guild, and everyone who owns a tool; each by its name where the
+//!    daemon gives one.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -44,7 +44,7 @@ pub enum Event {
 pub struct Member {
     /// The member's key, which every event names it by.
     pub key: String,
-    /// `agent` or `account`.
+    /// `agent`.
     pub kind: &'static str,
     /// What to call it: its name, or its template and index, or its subject.
     pub label: String,
@@ -113,7 +113,6 @@ impl Live {
 fn kind(user: &User) -> &'static str {
     match user {
         User::Agent { .. } => "agent",
-        User::Account { .. } => "account",
     }
 }
 
@@ -121,7 +120,6 @@ fn kind(user: &User) -> &'static str {
 pub fn fallback(user: &User) -> String {
     match user {
         User::Agent { template, index } => format!("{}#{index}", &template[..template.len().min(8)]),
-        User::Account { subject, .. } => subject.clone(),
     }
 }
 

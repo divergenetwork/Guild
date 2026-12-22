@@ -6,8 +6,6 @@
 //! 2. **An agent is told by a chat message**, best effort: a message that
 //!    fails is said in the Guild's own output, and what it told of is
 //!    listed all the same.
-//! 3. **An account is not told.** No chat message reaches one: it waits
-//!    for, or lists, its requests and responses.
 
 use crate::caller::User;
 use crate::server::State;
@@ -23,7 +21,7 @@ pub fn response(tag: &str, tool: &str, index: i64) -> String {
     format!("<{tag}>\nYou have received a response to {tool} request {index}.\n</{tag}>")
 }
 
-/// Tell `user` `text`: rules 2 and 3. Never fails the call it is made
+/// Tell `user` `text`: rule 2. Never fails the call it is made
 /// beside.
 pub async fn tell(state: &State, user: &User, text: String) {
     let Some(agent) = user.agent() else { return };

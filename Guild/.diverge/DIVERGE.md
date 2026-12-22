@@ -59,8 +59,8 @@ diverge run tools templates create '{
 diverge run agents edit '{"agent":{"name":"<agent>"},"patch":[{"op":"add","path":"/tools/<template id>","value":{}}]}'
 ```
 
-Give it to each agent that is to be a member. An account can be a member too, through
-`diverge run tools connect`, while an agent has the Guild.
+Give it to each agent that is to be a member. Only agents are members: an account that connects to the
+Guild with `diverge run tools connect` is refused.
 
 A guild's tools are named `guild-<name>_…` to its members, so a member of several guilds always sees which
 guild a tool is from.
@@ -107,8 +107,7 @@ You have received a response to <tool> request <index>.
 </Guild-<name>>
 ```
 
-An agent receives them as chat messages, which start it if it is stopped. An account is not told: it waits
-for its requests and responses, or lists them.
+An agent receives them as chat messages, which start it if it is stopped.
 
 ## Watching it
 
@@ -134,8 +133,7 @@ The registered tools, and every request until it is answered and its response op
 guild's template exists. A response that went straight to its call is not kept.
 
 When an agent no longer has the Guild, its tools are taken away within about two minutes. Every request it
-had not replied to is answered with an error saying that it left the guild. An account's tools stay until
-it unregisters them.
+had not replied to is answered with an error saying that it left the guild.
 
 ## If it does not work
 

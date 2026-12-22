@@ -5,7 +5,8 @@
 //!
 //! 1. **The caller is the daemon's to say, on every request**: the header
 //!    the daemon sets in place of any the browser sent. An agent or an
-//!    account may look; the public, and a tool, may not.
+//!    account may look, though only agents are members; the public, and a
+//!    tool, may not.
 //! 2. **The page is static, and drawn by the browser**: the files the
 //!    frontend's build makes, read from [`files`]'s folder as they are
 //!    asked for, and held in no memory of the program's. What it shows it
@@ -36,7 +37,6 @@ use diverge_sdk::shared::mcp::attestation::Caller;
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc};
 
-use crate::caller::User;
 use crate::live;
 use crate::members;
 use crate::register;
@@ -96,13 +96,12 @@ async fn file(path: String) -> Response {
 }
 
 /// Rule 1: who is looking, or why they may not.
-fn admitted(headers: &HeaderMap) -> Result<User, Response> {
+fn admitted(headers: &HeaderMap) -> Result<(), Response> {
     let refused = |why: &str| (StatusCode::FORBIDDEN, [(header::CACHE_CONTROL, "no-store")], axum::Json(json!({ "error": why }))).into_response();
     let value = headers.get(diverge_sdk::shared::mcp::KEY).ok_or_else(|| refused("the request has no caller: open the Guild from Diverge"))?;
     let caller: Caller = value.to_str().ok().and_then(|value| serde_json::from_str(value).ok()).ok_or_else(|| refused("the caller could not be read"))?;
     match caller {
-        Caller::Agent(agent) => Ok(User::Agent { template: agent.key.template, index: agent.key.index as i64 }),
-        Caller::Client { identity, .. } => Ok(User::Account { issuer: identity.issuer, subject: identity.subject }),
+        Caller::Agent(_) | Caller::Client { .. } => Ok(()),
         Caller::Tool { .. } | Caller::Public { .. } => Err(refused("only agents and accounts may look at a guild")),
     }
 }

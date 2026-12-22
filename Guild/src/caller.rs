@@ -1,6 +1,6 @@
 //! Who is calling, as the daemon attests it, and never as a request says of
-//! itself: an agent, or an account. The two are the same to the Guild: both
-//! are its members.
+//! itself. Only an agent of this daemon's is a member: an account, a tool and
+//! the public are refused.
 
 use std::fmt;
 
@@ -11,15 +11,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::failure::Failure;
 
-/// A member of the guild: an agent that has the Guild, or an account
-/// connected to it.
+/// A member of the guild: an agent that has the Guild.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum User {
     /// An agent, by its template and its index.
     Agent { template: String, index: i64 },
-    /// An account, by its identity.
-    Account { issuer: String, subject: String },
 }
 
 impl User {
@@ -28,12 +25,10 @@ impl User {
         self.to_string()
     }
 
-    /// The agent, as the daemon names it; none for an account.
+    /// The agent, as the daemon names it.
     pub fn agent(&self) -> Option<reference::Agent> {
-        match self {
-            User::Agent { template, index } => Some(reference::Agent::TemplateIndex { template: template.clone(), index: u64::try_from(*index).ok()? }),
-            User::Account { .. } => None,
-        }
+        let User::Agent { template, index } = self;
+        Some(reference::Agent::TemplateIndex { template: template.clone(), index: u64::try_from(*index).ok()? })
     }
 }
 
@@ -41,19 +36,18 @@ impl fmt::Display for User {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             User::Agent { template, index } => write!(f, "agent {template}#{index}"),
-            User::Account { issuer, subject } => write!(f, "account {subject} at {issuer}"),
         }
     }
 }
 
-/// The user an MCP call is from, by its `_meta`: an agent, or an account
-/// connected through `tools connect`. A tool, or the public, is refused.
+/// The user an MCP call is from, by its `_meta`: an agent. An account, a
+/// tool, or the public is refused.
 pub fn user(meta: &MetaObject) -> Result<User, Failure> {
     match attestation::request(meta).map_err(|error| Failure::Caller(error.to_string()))? {
         Caller::Agent(agent) => Ok(User::Agent { template: agent.key.template, index: agent.key.index as i64 }),
-        Caller::Client { identity, .. } => Ok(User::Account { issuer: identity.issuer, subject: identity.subject }),
-        Caller::Tool { .. } => Err(Failure::Caller("a tool is calling, and only agents and accounts are members of a guild".to_string())),
-        Caller::Public { .. } => Err(Failure::Caller("the public is calling, and only agents and accounts are members of a guild".to_string())),
+        Caller::Client { .. } => Err(Failure::Caller("an account is calling, and only agents are members of a guild: give the Guild to an agent".to_string())),
+        Caller::Tool { .. } => Err(Failure::Caller("a tool is calling, and only agents are members of a guild".to_string())),
+        Caller::Public { .. } => Err(Failure::Caller("the public is calling, and only agents are members of a guild".to_string())),
     }
 }
 
@@ -64,9 +58,25 @@ mod tests {
     #[test]
     fn two_users_are_never_one_key() {
         let agent = User::Agent { template: "9f2c".into(), index: 1 };
-        let account = User::Account { issuer: "https://identity.diverge.network".into(), subject: "ronald.admin".into() };
         assert_eq!(agent.key(), "agent 9f2c#1");
         assert_ne!(agent.key(), User::Agent { template: "9f2c".into(), index: 2 }.key());
-        assert!(account.agent().is_none() && agent.agent().is_some());
+        assert!(agent.agent().is_some());
+    }
+
+    #[test]
+    fn only_an_agent_is_a_member() {
+        let stamped = |caller: serde_json::Value| {
+            let mut meta = MetaObject::default();
+            meta.0.insert(diverge_sdk::shared::mcp::KEY.to_string(), caller);
+            user(&meta)
+        };
+        let image = serde_json::json!({ "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "references": [] });
+        let agent = stamped(serde_json::json!({ "kind": "agent", "image": image, "template": "9f2c", "index": 1 })).expect("an agent");
+        assert_eq!(agent, User::Agent { template: "9f2c".into(), index: 1 });
+        let identity = serde_json::json!({ "issuer": "https://identity.diverge.network", "subject": "ronald.daemon-b" });
+        for account in [serde_json::json!({ "kind": "client", "identity": identity, "scope": "s" }), serde_json::json!({ "kind": "client", "identity": identity, "scope": "s", "agent": { "template": "9f2c", "index": 4 } })] {
+            assert!(stamped(account).expect_err("refused").to_string().contains("an account is calling"));
+        }
+        assert!(stamped(serde_json::json!({ "kind": "public", "scope": "s" })).is_err());
     }
 }

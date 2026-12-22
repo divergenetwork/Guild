@@ -45,7 +45,7 @@ impl Daemon {
     /// The agents that have the Guild now, from its own record.
     pub async fn agents(&self, client: &Client, registered: &Request) -> Result<BTreeSet<User>, Failure> {
         let handle = self.handle(client).await?;
-        let request = tools::get::client::request::Frame { tool: register::own(registered), arguments: false, relay: None };
+        let request = tools::get::client::request::Frame { tool: register::own(registered), arguments: false, relay: None, via: None };
         let found = match tools::get::client::execute::execute(&handle, &request).await {
             Ok(tools::get::server::response::Frame::Found(found)) => found,
             Ok(tools::get::server::response::Frame::NotFound) => return Err(Failure::Daemon("the daemon has no record of the Guild".to_string())),
@@ -62,7 +62,7 @@ impl Daemon {
     /// The agent's name, where it has one.
     pub async fn name(&self, client: &Client, agent: reference::Agent) -> Result<Option<String>, Failure> {
         let handle = self.handle(client).await?;
-        let request = agents::get::client::request::Frame { agent, relay: None };
+        let request = agents::get::client::request::Frame { agent, relay: None, via: None };
         match agents::get::client::execute::execute(&handle, &request).await {
             Ok(agents::get::server::response::Frame::Found(found)) => Ok(found.name),
             Ok(_) => Ok(None),
@@ -77,7 +77,7 @@ impl Daemon {
     /// daemon says its program has it.
     pub async fn message(&self, client: &Client, agent: reference::Agent, text: &str) -> Result<(), Failure> {
         let handle = self.handle(client).await?;
-        let request = message::client::request::Frame { agent, message: message::client::request::Message::Chat { content: vec![ContentBlock::text(text)] }, watch: None, relay: None };
+        let request = message::client::request::Frame { agent, account: None, message: message::client::request::Message::Chat { content: vec![ContentBlock::text(text)] }, watch: None, relay: None, via: None };
         match message::client::execute::execute(&handle, &request).await {
             Ok(message::server::response::Frame::Delivered) => Ok(()),
             Ok(message::server::response::Frame::Forbidden) => Err(Failure::Daemon("the daemon does not let the Guild message that agent".to_string())),

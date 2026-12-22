@@ -7,8 +7,8 @@
 //!    sees which guild each tool is of.
 //! 2. **Its tools are its own, then every registered tool**, each served
 //!    wrapped ([`schema::served`]). Its list changes, and says so.
-//! 3. **Every call is from an agent or an account**, as the daemon
-//!    attests; a call from anyone else is refused.
+//! 3. **Every call is from an agent**, as the daemon attests; a call from
+//!    anyone else, an account included, is refused.
 //! 4. **Every call reads who is in the guild**, at most once a
 //!    [`SYNC`](members::SYNC), beside it ([`members`]).
 
