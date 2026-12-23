@@ -266,6 +266,11 @@ main {
   box-shadow: 0 0 8px var(--agent);
 }
 
+.dot.account_agent {
+  background: var(--account);
+  box-shadow: 0 0 8px var(--account);
+}
+
 .dot.muted {
   background: var(--faint);
 }
@@ -306,6 +311,11 @@ main {
 .kind.agent {
   color: #cbbcff;
   background: rgba(140, 110, 255, 0.18);
+}
+
+.kind.account_agent {
+  color: #ffd29a;
+  background: rgba(255, 180, 90, 0.16);
 }
 
 .card code,

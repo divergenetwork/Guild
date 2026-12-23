@@ -9,7 +9,7 @@ use diverge_sdk::container_proxy::inside::register::request::Request;
 use diverge_sdk::container_proxy::inside::register::response::Response;
 use diverge_sdk::daemon::{key, reference};
 use diverge_sdk::shared::containers::request::Which;
-use diverge_sdk::shared::permission::{Grant, agents, tools};
+use diverge_sdk::shared::permission::{Grant, Reach, accounts, agents, tools};
 use serde_json::{Value, json};
 
 use crate::Arguments;
@@ -34,12 +34,14 @@ pub fn own(registered: &Request) -> reference::Tool {
 }
 
 /// What the Guild asks of the daemon: its own record, for the agents
-/// that have it; to read them, for their names on the frontend; and to
-/// message them, for the notices.
+/// that have it; to read them, for their names on the frontend; to
+/// message them, for the notices; and to list the agents accounts hold,
+/// for those with the Guild attached and whether each is connected.
 fn permissions() -> Vec<Grant> {
     vec![
         Grant::Tools(tools::Permission::Over { actions: vec![tools::Over::Get], within: tools::Within::Itself }),
         Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Get, agents::Over::Message], within: agents::Within::Attached }),
+        Grant::Accounts(accounts::Permission::Over { actions: vec![accounts::Over::AgentsList], within: Reach::Any }),
     ]
 }
 

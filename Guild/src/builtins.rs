@@ -16,6 +16,10 @@
 //!    `create_response`.
 //! 5. **A reply not taken by its call is the caller's response**: listed,
 //!    told of, waited for, and opened once, which deletes it.
+//! 6. **A request of an account's agent stands only once its owner is
+//!    told of it**: one that cannot be told is withdrawn, and the call is
+//!    refused, saying its owner is not connected. Told, it is its to
+//!    answer, connected or not, until it leaves.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -244,19 +248,35 @@ pub async fn request(state: &Arc<State>, user: &User, tool: &Registered, argumen
     schema::arguments(&validator, &tool.name, &called.arguments)?;
     let pool = state.store.pool(&state.client).await?;
     let index = store::make(pool, &tool.name, &tool.owner, user, &called.arguments).await?;
-    state.live.say(Event::Requested { at: Utc::now(), index, caller: user.key(), owner: tool.owner.key(), tool: tool.name.clone() }).await;
     // Rule 3: the call takes its place before its owner can hear of it.
     let waiting = match timeout {
         Some(_) => Some(state.signals.await_reply(index).await),
         None => None,
     };
-    state.signals.requests.ring(&tool.owner.key()).await;
     let count = store::unhandled_count(pool, &tool.owner).await?;
     let tag = register::arguments().map(|arguments| arguments.tag()).unwrap_or_else(|| "Guild".to_string());
-    tokio::spawn({
-        let (state, owner) = (state.clone(), tool.owner.clone());
-        async move { notices::tell(&state, &owner, notices::requests(&tag, count)).await }
-    });
+    if matches!(tool.owner, User::AccountAgent { .. }) {
+        // Rule 6: an account's agent is told before the request stands, and
+        // one that cannot be told is not connected, whatever was listed.
+        if let Err(failure) = notices::told(state, &tool.owner, &notices::requests(&tag, count)).await {
+            eprintln!("requests: {} could not be told of request {index}, which is withdrawn: {failure}", tool.owner);
+            state.signals.stop_waiting(index).await;
+            store::forget(pool, index).await?;
+            if state.held.connected(&tool.owner, false).await {
+                state.live.present(&tool.owner, false).await;
+                state.peers.tools_changed().await;
+            }
+            state.held.reread();
+            return Err(crate::held::unreachable(tool));
+        }
+    } else {
+        tokio::spawn({
+            let (state, owner, tag) = (state.clone(), tool.owner.clone(), tag.clone());
+            async move { notices::tell(&state, &owner, notices::requests(&tag, count)).await }
+        });
+    }
+    state.live.say(Event::Requested { at: Utc::now(), index, caller: user.key(), owner: tool.owner.key(), tool: tool.name.clone() }).await;
+    state.signals.requests.ring(&tool.owner.key()).await;
     let made = format!("Request {index} is made of {} ({}). Its response comes to you later: `wait_response`, or `list_responses` and `open_response`.", tool.name, tool.owner);
     let (Some(timeout), Some(mut waiting)) = (timeout, waiting) else {
         return Ok(CallToolResult::success(vec![ContentBlock::text(made)]));

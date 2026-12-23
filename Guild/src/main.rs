@@ -17,6 +17,7 @@ mod caller;
 mod daemon;
 mod failure;
 mod frontend;
+mod held;
 mod live;
 mod members;
 mod notices;
@@ -64,6 +65,7 @@ fn main() {
 /// registration, and the MCP server at `/mcp`.
 async fn serve() {
     let state = Arc::new(State::default());
+    tokio::spawn(held::watch(Arc::clone(&state)));
     let server = Guild::new(Arc::clone(&state));
     let mcp = StreamableHttpService::new(move || Ok(server.clone()), sessions(), StreamableHttpServerConfig::default());
     let app = axum::Router::new().route("/register", axum::routing::post(register::register)).nest_service("/mcp", mcp).merge(frontend::routes(state));

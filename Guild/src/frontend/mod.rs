@@ -129,7 +129,7 @@ async fn snapshot(Shared(state): Shared<Arc<State>>, headers: HeaderMap) -> Resp
         .members()
         .await
         .into_iter()
-        .map(|member| json!({ "key": member.key, "kind": member.kind, "label": member.label, "tool": by_owner.get(&member.key).cloned().unwrap_or(Value::Null) }))
+        .map(|member| json!({ "key": member.key, "kind": member.kind, "label": member.label, "connected": member.connected, "tool": by_owner.get(&member.key).cloned().unwrap_or(Value::Null) }))
         .collect();
     let name = register::arguments().map(|arguments| arguments.name.clone()).unwrap_or_default();
     let body = json!({ "guild": name, "members": members, "recent": state.live.recent().await });

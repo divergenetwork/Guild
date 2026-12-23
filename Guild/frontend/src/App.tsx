@@ -74,7 +74,7 @@ export function App() {
         setLines((held) => [{ id: `e${serial.current++}`, event }, ...held].slice(0, KEPT));
         const named = event.kind === "requested" || event.kind === "responded" ? [event.caller, event.owner] : [event.member];
         const stranger = named.some((key) => !known.current.has(key));
-        if (stranger || event.kind === "registered" || event.kind === "unregistered" || event.kind === "left") {
+        if (stranger || event.kind === "registered" || event.kind === "unregistered" || event.kind === "left" || event.kind === "presence") {
           await read();
         }
         // A comet once the members it flies between are drawn.
@@ -162,6 +162,7 @@ export function App() {
             <span><i className="dot response" />response</span>
             <span><i className="dot error" />failure</span>
             <span><i className="dot agent" />agent</span>
+            <span><i className="dot account_agent" />agent of another daemon</span>
           </div>
           <AnimatePresence>
             {hovered && hover && (
@@ -175,7 +176,7 @@ export function App() {
               >
                 <div className="card-head">
                   <b>{hovered.label}</b>
-                  <span className={`kind ${hovered.kind}`}>{hovered.kind}</span>
+                  <span className={`kind ${hovered.kind}`}>{hovered.kind === "account_agent" ? (hovered.connected ? "another daemon's" : "another daemon's, not connected") : hovered.kind}</span>
                 </div>
                 {hovered.tool ? (
                   <>
@@ -227,6 +228,8 @@ function tone(event: GuildEvent) {
     case "left":
     case "unregistered":
       return "muted";
+    case "presence":
+      return event.connected ? "agent" : "muted";
     default:
       return "agent";
   }
@@ -267,6 +270,12 @@ function describe(event: GuildEvent, label: (key: string) => string) {
       return (
         <>
           <b>{label(event.member)}</b> left the guild
+        </>
+      );
+    case "presence":
+      return (
+        <>
+          <b>{label(event.member)}</b> {event.connected ? "is connected again" : "disconnected"}
         </>
       );
   }

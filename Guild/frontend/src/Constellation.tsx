@@ -279,7 +279,8 @@ export const Constellation = forwardRef<ConstellationHandle, Props>(function Con
           body.addColorStop(0, "#ffe6b8");
           body.addColorStop(1, "#b8661a");
         }
-        context.globalAlpha = 0.4 + 0.6 * grown;
+        // An account's agent that is not connected is drawn faint.
+        context.globalAlpha = (0.4 + 0.6 * grown) * (star.member.connected ? 1 : 0.35);
         context.fillStyle = body;
         context.beginPath();
         context.arc(p.x, p.y, r, 0, Math.PI * 2);

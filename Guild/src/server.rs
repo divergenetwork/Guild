@@ -7,8 +7,13 @@
 //!    sees which guild each tool is of.
 //! 2. **Its tools are its own, then every registered tool**, each served
 //!    wrapped ([`schema::served`]). Its list changes, and says so.
-//! 3. **Every call is from an agent**, as the daemon attests; a call from
-//!    anyone else, an account included, is refused.
+//! 3. **Every call is from an agent**, as the daemon attests: one of this
+//!    daemon's, or one an account holds with the Guild attached, whose
+//!    call proves it connected. A call from anyone else, an account
+//!    calling for no agent of its own included, is refused.
+//! 5. **A tool of an account's agent is listed and called only while its
+//!    agent is connected** ([`held`]): a call to one that is not is
+//!    refused, and says so.
 //! 4. **Every call reads who is in the guild**, at most once a
 //!    [`SYNC`](members::SYNC), beside it ([`members`]).
 
@@ -25,6 +30,7 @@ use crate::builtins;
 use crate::caller;
 use crate::daemon::Daemon;
 use crate::failure::{Failure, refused};
+use crate::held::{self, Held};
 use crate::live::Live;
 use crate::members::{self, Members};
 use crate::peers::Peers;
@@ -50,6 +56,8 @@ pub struct State {
     pub members: Members,
     /// What happens, for the frontend.
     pub live: Live,
+    /// The agents accounts hold with the Guild attached.
+    pub held: Held,
 }
 
 /// The server one MCP session is served by: every session is a clone of
@@ -70,7 +78,7 @@ impl Guild {
         let pool = self.state.store.pool(&self.state.client).await?;
         let mut tools = builtins::all();
         for registered in store::tools(pool).await? {
-            if !builtins::NAMES.contains(&registered.name.as_str()) {
+            if !builtins::NAMES.contains(&registered.name.as_str()) && self.state.held.present(&registered.owner).await {
                 tools.push(schema::served(&registered.name, &registered.description, &registered.input_schema, &registered.owner));
             }
         }
@@ -133,6 +141,11 @@ impl ServerHandler for Guild {
         };
         tokio::spawn(members::sync(self.state.clone()));
         tokio::spawn(members::seen(self.state.clone(), user.clone()));
+        // Rule 3: a call from an account's agent proves it connected.
+        if self.state.held.connected(&user, true).await {
+            self.state.live.present(&user, true).await;
+            self.state.peers.tools_changed().await;
+        }
         let name = request.name.to_string();
         let arguments = request.arguments.unwrap_or_default();
         let outcome = if builtins::NAMES.contains(&name.as_str()) {
@@ -143,6 +156,12 @@ impl ServerHandler for Guild {
                 store::tool(pool, &name).await
             };
             match found.await {
+                // Rule 5: hidden while its agent is not connected, which a
+                // list read since may have missed: read it again.
+                Ok(Some(tool)) if !self.state.held.present(&tool.owner).await => {
+                    self.state.held.reread();
+                    Err(held::unreachable(&tool))
+                }
                 Ok(Some(tool)) => builtins::request(&self.state, &user, &tool, arguments).await,
                 // A result, not a protocol error, so that its words reach the
                 // caller: a list read before its owner took the tool away
