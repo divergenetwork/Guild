@@ -13,8 +13,8 @@ pub enum Failure {
     Parameters(String),
     /// What was asked may not be had, and why.
     Refused(String),
-    /// The daemon could not be reached, or answered with an error.
-    Daemon(String),
+    /// The civilization could not be reached, or answered with an error.
+    Civilization(String),
     /// The store could not be reached, or refused a statement.
     Store(String),
 }
@@ -26,7 +26,7 @@ impl fmt::Display for Failure {
             Failure::Caller(why) => write!(f, "the Guild could not tell who is calling: {why}"),
             Failure::Parameters(why) => write!(f, "the parameters are not what this tool takes: {why}"),
             Failure::Refused(why) => f.write_str(why),
-            Failure::Daemon(why) => write!(f, "the daemon: {why}"),
+            Failure::Civilization(why) => write!(f, "the civilization: {why}"),
             Failure::Store(why) => write!(f, "the store: {why}"),
         }
     }

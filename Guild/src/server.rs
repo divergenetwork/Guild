@@ -7,8 +7,8 @@
 //!    sees which guild each tool is of.
 //! 2. **Its tools are its own, then every registered tool**, each served
 //!    wrapped ([`schema::served`]). Its list changes, and says so.
-//! 3. **Every call is from an agent**, as the daemon attests: one of this
-//!    daemon's, or one an account holds with the Guild attached, whose
+//! 3. **Every call is from an agent**, as the civilization attests: one of this
+//!    civilization's, or one an account holds with the Guild attached, whose
 //!    call proves it connected. A call from anyone else, an account
 //!    calling for no agent of its own included, is refused.
 //! 5. **A tool of an account's agent is listed and called only while its
@@ -28,7 +28,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler};
 
 use crate::builtins;
 use crate::caller;
-use crate::daemon::Daemon;
+use crate::civilization::Civilization;
 use crate::failure::{Failure, refused};
 use crate::held::{self, Held};
 use crate::live::Live;
@@ -46,8 +46,8 @@ pub struct State {
     pub client: Client,
     /// The template compartment, as its owner.
     pub store: Store,
-    /// The daemon.
-    pub daemon: Daemon,
+    /// The civilization.
+    pub civilization: Civilization,
     /// Every session and listen stream, told when the tool list changes.
     pub peers: Peers,
     /// What waits wait on.
@@ -90,7 +90,7 @@ impl Guild {
 const INSTRUCTIONS: &str = "You are a member of a guild: every member's tools are yours to call, and the tools you register are every member's. \
 A call to a member's tool is a request they handle and reply to: with `timeout_seconds` the call waits for the reply, and otherwise its response comes later (`wait_response`, `list_responses`, `open_response`). \
 Register your one tool, your role here, with `register_tool`. Requests made of it come to you: `wait_request` or `list_requests`, then `create_response`. \
-Each request says who made it, as the daemon attests: whom you serve is yours to decide. You are told of new requests and responses with a <Guild-…> notice.";
+Each request says who made it, as the civilization attests: whom you serve is yours to decide. You are told of new requests and responses with a <Guild-…> notice.";
 
 impl ServerHandler for Guild {
     /// Rules 1 and 2: the tools, which change, under the guild's name.

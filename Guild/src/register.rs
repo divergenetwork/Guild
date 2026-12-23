@@ -1,5 +1,5 @@
 //! `POST /register`: the registration, once, and what the Guild asks of
-//! the daemon.
+//! the civilization.
 
 use std::sync::OnceLock;
 
@@ -7,7 +7,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use diverge_sdk::container_proxy::inside::register::request::Request;
 use diverge_sdk::container_proxy::inside::register::response::Response;
-use diverge_sdk::daemon::{key, reference};
+use diverge_sdk::civilization::{key, reference};
 use diverge_sdk::shared::containers::request::Which;
 use diverge_sdk::shared::permission::{Grant, Reach, accounts, agents, tools};
 use serde_json::{Value, json};
@@ -27,13 +27,13 @@ pub fn arguments() -> Option<&'static Arguments> {
     REGISTERED.get().map(|(_, arguments)| arguments)
 }
 
-/// The Guild itself, as the daemon names it: its template's, and
+/// The Guild itself, as the civilization names it: its template's, and
 /// nobody's in particular.
 pub fn own(registered: &Request) -> reference::Tool {
     reference::Tool { template: registered.template.clone(), owner: reference::Owner::Template }
 }
 
-/// What the Guild asks of the daemon: its own record, for the agents
+/// What the Guild asks of the civilization: its own record, for the agents
 /// that have it; to read them, for their names on the frontend; to
 /// message them, for the notices; and to list the agents accounts hold,
 /// for those with the Guild attached and whether each is connected.

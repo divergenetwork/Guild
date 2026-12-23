@@ -3,8 +3,8 @@
 //!
 //! The rules:
 //!
-//! 1. **The caller is the daemon's to say, on every request**: the header
-//!    the daemon sets in place of any the browser sent. An agent or an
+//! 1. **The caller is the civilization's to say, on every request**: the header
+//!    the civilization sets in place of any the browser sent. An agent or an
 //!    account may look, though only agents are members; the public, and a
 //!    tool, may not.
 //! 2. **The page is static, and drawn by the browser**: the files the

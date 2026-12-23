@@ -87,7 +87,7 @@ GUILD_DEV_TOOL='{"template":"<template id>","owner":"template"}' npm run push
 ```
 
 The script sends everything under `src/` once, then each file as you save it, with `diverge run tools
-upload`. Set `GUILD_DEV_DAEMON=<name>` to use a daemon other than the CLI's default.
+upload`. Set `GUILD_DEV_CIVILIZATION=<name>` to use a civilization other than the CLI's default.
 
 If the page does not change, read the build's output in the container:
 

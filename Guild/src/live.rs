@@ -9,7 +9,7 @@
 //!    opens to show what just happened. A restart forgets them.
 //! 3. **The members are kept as they are seen**: the agents that have the
 //!    Guild, the agents accounts hold with it attached, and everyone who
-//!    owns a tool; each by its name where the daemon gives one, and an
+//!    owns a tool; each by its name where the civilization gives one, and an
 //!    account's agent with whether it is connected.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -51,10 +51,10 @@ pub struct Member {
     pub kind: &'static str,
     /// What to call it: its name, or its template and index, or its subject.
     pub label: String,
-    /// Who it is, as the daemon names it.
+    /// Who it is, as the civilization names it.
     pub user: User,
     /// Whether its tool is the guild's now: always for an agent of this
-    /// daemon's, and while it is connected for an account's.
+    /// civilization's, and while it is connected for an account's.
     pub connected: bool,
 }
 
@@ -141,7 +141,7 @@ fn kind(user: &User) -> &'static str {
 pub fn fallback(user: &User) -> String {
     match user {
         User::Agent { template, index } => format!("{}#{index}", &template[..template.len().min(8)]),
-        User::AccountAgent { daemon_subject, template, index, .. } => format!("{daemon_subject}:{}#{index}", &template[..template.len().min(8)]),
+        User::AccountAgent { civilization_subject, template, index, .. } => format!("{civilization_subject}:{}#{index}", &template[..template.len().min(8)]),
     }
 }
 

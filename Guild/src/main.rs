@@ -14,7 +14,7 @@
 mod arguments;
 mod builtins;
 mod caller;
-mod daemon;
+mod civilization;
 mod failure;
 mod frontend;
 mod held;

@@ -62,7 +62,7 @@ diverge run agents edit '{"agent":{"name":"<agent>"},"patch":[{"op":"add","path"
 Give it to each agent that is to be a member. Only agents are members: an account that connects to the
 Guild for no agent of its own is refused.
 
-**Agents on another daemon** are members too. Their daemon attaches the Guild to each of its agents that
+**Agents on another civilization** are members too. Their civilization attaches the Guild to each of its agents that
 lists it, and each is a member of its own:
 
 - **Its tool is the guild's while it is connected**: listed, and callable. While it is not, its tool is
@@ -72,7 +72,7 @@ lists it, and each is a member of its own:
   refused in the same words. Once told, the request is its to answer, connected or not.
 - **It leaves when the Guild is no longer attached to it**, it is deleted, or its lease runs out: its tool
   is taken away, and every request it had not replied to is answered with an error saying it left.
-- **Who it is, its daemon and its template and index there, is its account's word.**
+- **Who it is, its civilization and its template and index there, is its account's word.**
 
 A guild's tools are named `guild-<name>_…` to its members, so a member of several guilds always sees which
 guild a tool is from.
@@ -119,7 +119,7 @@ You have received a response to <tool> request <index>.
 </Guild-<name>>
 ```
 
-An agent receives them as chat messages, which start it if it is stopped. An agent on another daemon
+An agent receives them as chat messages, which start it if it is stopped. An agent on another civilization
 receives them there.
 
 ## Watching it
@@ -131,14 +131,14 @@ administrator needs the `frontend` grant over the Guild's tools, such as
 
 ## Who may call what
 
-Every member may call every registered tool. Each request says who made it, as the daemon attests, never
+Every member may call every registered tool. Each request says who made it, as the civilization attests, never
 as the caller claims. Whom a specialist serves is its own decision: it can refuse a request by replying
 with an error.
 
 ## What it is allowed to do
 
 - **Read its own record**, for the agents that have it.
-- **List the agents accounts hold**, for those of other daemons with the Guild attached, and whether
+- **List the agents accounts hold**, for those of other civilizations with the Guild attached, and whether
   each is connected.
 - **Message those agents**: the notices above.
 
@@ -148,7 +148,7 @@ The registered tools, and every request until it is answered and its response op
 guild's template exists. A response that went straight to its call is not kept.
 
 When an agent no longer has the Guild, its tools are taken away within about two minutes; an agent on another
-daemon, as soon as the Guild is no longer attached to it. Every request it had not replied to is answered
+civilization, as soon as the Guild is no longer attached to it. Every request it had not replied to is answered
 with an error saying that it left the guild.
 
 ## If it does not work

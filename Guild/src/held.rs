@@ -16,7 +16,7 @@
 //!    again; either way the tool list is said to have changed. Requests
 //!    made of it before stay its own to answer.
 //! 4. **One that is attached no more has left**, as an agent of this
-//!    daemon's leaves ([`members::leave`]): its tool is taken away, and
+//!    civilization's leaves ([`members::leave`]): its tool is taken away, and
 //!    its requests answered as errors. It is attached no more when the
 //!    Guild is detached from it, it is deleted, or its lease runs out.
 //! 5. **A call from one proves it connected.**
@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use diverge_sdk::daemon::endpoints::accounts::agents::list::server::response::{Agent, Frame};
+use diverge_sdk::civilization::endpoints::accounts::agents::list::server::response::{Agent, Frame};
 use futures_util::StreamExt as _;
 use tokio::sync::{Mutex, Notify};
 
@@ -52,7 +52,7 @@ pub struct Held {
 }
 
 impl Held {
-    /// Whether `user`'s tool is the guild's now: an agent of this daemon's
+    /// Whether `user`'s tool is the guild's now: an agent of this civilization's
     /// always, and an account's agent while it is connected (rule 3).
     pub async fn present(&self, user: &User) -> bool {
         match user {
@@ -103,7 +103,7 @@ pub async fn watch(state: Arc<State>) {
     let mut pause = Duration::ZERO;
     loop {
         tokio::time::sleep(pause).await;
-        let (mut stream, cancel) = match state.daemon.held(&state.client, &template).await {
+        let (mut stream, cancel) = match state.civilization.held(&state.client, &template).await {
             Ok(opened) => opened,
             Err(failure) => {
                 eprintln!("held: the agents accounts hold could not be listed: {failure}");
@@ -142,7 +142,7 @@ pub async fn watch(state: Arc<State>) {
                     }
                 }
                 Some(Ok(Frame::Forbidden)) => {
-                    eprintln!("held: the daemon does not let the Guild list the agents accounts hold");
+                    eprintln!("held: the civilization does not let the Guild list the agents accounts hold");
                     break true;
                 }
                 Some(Ok(Frame::Error(error))) => {
@@ -211,14 +211,14 @@ mod tests {
     use super::*;
 
     fn held(index: i64) -> User {
-        User::AccountAgent { issuer: "i".into(), subject: "ronald.daemon-b".into(), daemon_issuer: "i".into(), daemon_subject: "ronald.daemon-b".into(), template: "t".into(), index }
+        User::AccountAgent { issuer: "i".into(), subject: "ronald.civilization-b".into(), civilization_issuer: "i".into(), civilization_subject: "ronald.civilization-b".into(), template: "t".into(), index }
     }
 
     #[tokio::test]
     async fn an_accounts_agent_is_present_while_connected() {
         let presence = Held::default();
         let agent = User::Agent { template: "t".into(), index: 0 };
-        assert!(presence.present(&agent).await, "an agent of this daemon's is always");
+        assert!(presence.present(&agent).await, "an agent of this civilization's is always");
         assert!(!presence.present(&held(1)).await, "none is connected before the list says so");
         assert!(presence.connected(&held(1), true).await);
         assert!(presence.present(&held(1)).await);
@@ -226,17 +226,17 @@ mod tests {
         assert!(presence.connected(&held(1), false).await);
         assert!(!presence.present(&held(1)).await);
         assert!(!presence.present(&held(2)).await, "another agent of the same account is its own");
-        assert!(!presence.connected(&agent, false).await, "an agent of this daemon's is not watched");
+        assert!(!presence.connected(&agent, false).await, "an agent of this civilization's is not watched");
     }
 
     #[test]
     fn a_listed_agent_is_connected_by_its_tool_of_the_guild() {
         let listed: Agent = serde_json::from_value(serde_json::json!({
-            "identity": { "issuer": "i", "subject": "ronald.daemon-b" },
-            "daemon_issuer": "i", "daemon_subject": "ronald.daemon-b", "template": "t", "index": 1,
+            "identity": { "issuer": "i", "subject": "ronald.civilization-b" },
+            "civilization_issuer": "i", "civilization_subject": "ronald.civilization-b", "template": "t", "index": 1,
             "tools": { "guild": { "connected": true }, "other": { "connected": false } },
             "expires": "2026-12-30T00:00:00Z", "created": "2026-12-23T00:00:00Z",
-            "creator": { "type": "client", "identity": { "issuer": "i", "subject": "ronald.daemon-b" } }
+            "creator": { "type": "client", "identity": { "issuer": "i", "subject": "ronald.civilization-b" } }
         }))
         .expect("an agent");
         assert_eq!(member(listed.clone(), "guild"), (held(1), true));

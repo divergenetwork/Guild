@@ -1,11 +1,11 @@
-//! Who is calling, as the daemon attests it, and never as a request says of
-//! itself. A member is an agent: one of this daemon's, or one an account
+//! Who is calling, as the civilization attests it, and never as a request says of
+//! itself. A member is an agent: one of this civilization's, or one an account
 //! holds here with the Guild attached. An account calling for no agent of
 //! its own, a tool and the public are refused.
 
 use std::fmt;
 
-use diverge_sdk::daemon::reference;
+use diverge_sdk::civilization::reference;
 use diverge_sdk::shared::Identity;
 use diverge_sdk::shared::mcp::attestation::{self, AccountAgent, Caller};
 use rmcp::model::MetaObject;
@@ -18,12 +18,12 @@ use crate::failure::Failure;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum User {
-    /// An agent of this daemon's, by its template and its index.
+    /// An agent of this civilization's, by its template and its index.
     Agent { template: String, index: i64 },
     /// An agent an account holds: the account, by its identity, and the
-    /// agent, by the identity of the daemon it is of, and its template and
+    /// agent, by the identity of the civilization it is of, and its template and
     /// index there. All of it the account's word.
-    AccountAgent { issuer: String, subject: String, daemon_issuer: String, daemon_subject: String, template: String, index: i64 },
+    AccountAgent { issuer: String, subject: String, civilization_issuer: String, civilization_subject: String, template: String, index: i64 },
 }
 
 impl User {
@@ -32,8 +32,8 @@ impl User {
         self.to_string()
     }
 
-    /// The agent, as the daemon names it, where it is one of this
-    /// daemon's.
+    /// The agent, as the civilization names it, where it is one of this
+    /// civilization's.
     pub fn agent(&self) -> Option<reference::Agent> {
         let User::Agent { template, index } = self else { return None };
         Some(reference::Agent::TemplateIndex { template: template.clone(), index: u64::try_from(*index).ok()? })
@@ -44,8 +44,8 @@ impl User {
         User::AccountAgent {
             issuer: account.issuer,
             subject: account.subject,
-            daemon_issuer: agent.daemon_issuer,
-            daemon_subject: agent.daemon_subject,
+            civilization_issuer: agent.civilization_issuer,
+            civilization_subject: agent.civilization_subject,
             template: agent.template,
             index: agent.index as i64,
         }
@@ -53,10 +53,10 @@ impl User {
 
     /// The account and the agent, where the user is an account's agent.
     pub fn held(&self) -> Option<(Identity, AccountAgent)> {
-        let User::AccountAgent { issuer, subject, daemon_issuer, daemon_subject, template, index } = self else { return None };
+        let User::AccountAgent { issuer, subject, civilization_issuer, civilization_subject, template, index } = self else { return None };
         Some((
             Identity { issuer: issuer.clone(), subject: subject.clone() },
-            AccountAgent { daemon_issuer: daemon_issuer.clone(), daemon_subject: daemon_subject.clone(), template: template.clone(), index: u64::try_from(*index).unwrap_or_default() },
+            AccountAgent { civilization_issuer: civilization_issuer.clone(), civilization_subject: civilization_subject.clone(), template: template.clone(), index: u64::try_from(*index).unwrap_or_default() },
         ))
     }
 }
@@ -65,8 +65,8 @@ impl fmt::Display for User {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             User::Agent { template, index } => write!(f, "agent {template}#{index}"),
-            User::AccountAgent { issuer, subject, daemon_issuer, daemon_subject, template, index } => {
-                write!(f, "agent {template}#{index} of daemon {daemon_subject} at {daemon_issuer}, held by account {subject} at {issuer}")
+            User::AccountAgent { issuer, subject, civilization_issuer, civilization_subject, template, index } => {
+                write!(f, "agent {template}#{index} of civilization {civilization_subject} at {civilization_issuer}, held by account {subject} at {issuer}")
             }
         }
     }
@@ -107,12 +107,12 @@ mod tests {
         let image = serde_json::json!({ "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "references": [] });
         let agent = stamped(serde_json::json!({ "kind": "agent", "image": image, "template": "9f2c", "index": 1 })).expect("an agent");
         assert_eq!(agent, User::Agent { template: "9f2c".into(), index: 1 });
-        let identity = serde_json::json!({ "issuer": "https://identity.diverge.network", "subject": "ronald.daemon-b" });
+        let identity = serde_json::json!({ "issuer": "https://identity.diverge.network", "subject": "ronald.civilization-b" });
         assert!(stamped(serde_json::json!({ "kind": "client", "identity": identity, "scope": "s" })).expect_err("refused").to_string().contains("an account is calling for no agent"));
         // An account's agent is a member of its own.
-        let held = stamped(serde_json::json!({ "kind": "client", "identity": identity, "scope": "s", "agent": { "daemon_issuer": "https://identity.diverge.network", "daemon_subject": "ronald.daemon-b", "template": "9f2c", "index": 4 } })).expect("a member");
+        let held = stamped(serde_json::json!({ "kind": "client", "identity": identity, "scope": "s", "agent": { "civilization_issuer": "https://identity.diverge.network", "civilization_subject": "ronald.civilization-b", "template": "9f2c", "index": 4 } })).expect("a member");
         let (account, agent) = held.held().expect("an account's agent");
-        assert_eq!((account.subject.as_str(), agent.template.as_str(), agent.index), ("ronald.daemon-b", "9f2c", 4));
+        assert_eq!((account.subject.as_str(), agent.template.as_str(), agent.index), ("ronald.civilization-b", "9f2c", 4));
         assert!(held.agent().is_none());
         assert_ne!(held.key(), User::Agent { template: "9f2c".into(), index: 4 }.key());
         assert!(stamped(serde_json::json!({ "kind": "public", "scope": "s" })).is_err());

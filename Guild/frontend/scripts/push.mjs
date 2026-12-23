@@ -6,7 +6,7 @@
 // Every file under src/ is sent once as it starts, then each one as it is
 // saved, with `diverge run tools upload`. The `diverge` CLI must be on the
 // PATH, signed in as an account allowed to upload into the tool. Add
-// `GUILD_DEV_DAEMON=<name>` to use a daemon other than the CLI's default.
+// `GUILD_DEV_CIVILIZATION=<name>` to use a civilization other than the CLI's default.
 import { spawn } from "node:child_process";
 import { readdirSync, statSync, watch } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -22,7 +22,7 @@ const source = join(root, "src");
 function send(file) {
   const parts = ["frontend", ...relative(root, file).split(sep)];
   const body = JSON.stringify({ kind: "file", tool: JSON.parse(tool), path: parts });
-  const args = ["run", ...(process.env.GUILD_DEV_DAEMON ? ["--daemon", process.env.GUILD_DEV_DAEMON] : []), "tools", "upload", "--path", file, body];
+  const args = ["run", ...(process.env.GUILD_DEV_CIVILIZATION ? ["--civilization", process.env.GUILD_DEV_CIVILIZATION] : []), "tools", "upload", "--path", file, body];
   const started = Date.now();
   const child = spawn("diverge", args, { stdio: ["ignore", "pipe", "pipe"] });
   let said = "";

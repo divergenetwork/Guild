@@ -162,7 +162,7 @@ export function App() {
             <span><i className="dot response" />response</span>
             <span><i className="dot error" />failure</span>
             <span><i className="dot agent" />agent</span>
-            <span><i className="dot account_agent" />agent of another daemon</span>
+            <span><i className="dot account_agent" />agent of another civilization</span>
           </div>
           <AnimatePresence>
             {hovered && hover && (
@@ -176,7 +176,7 @@ export function App() {
               >
                 <div className="card-head">
                   <b>{hovered.label}</b>
-                  <span className={`kind ${hovered.kind}`}>{hovered.kind === "account_agent" ? (hovered.connected ? "another daemon's" : "another daemon's, not connected") : hovered.kind}</span>
+                  <span className={`kind ${hovered.kind}`}>{hovered.kind === "account_agent" ? (hovered.connected ? "another civilization's" : "another civilization's, not connected") : hovered.kind}</span>
                 </div>
                 {hovered.tool ? (
                   <>

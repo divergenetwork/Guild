@@ -127,7 +127,7 @@ pub fn all() -> Vec<Tool> {
     vec![
         tool::<Register>("register_tool", "Register your tool in this guild: your one role here. Every member then has it, and a call to it is a request you handle and answer with `create_response`. Registering again replaces it, under the same name or another. Its name is unique in the guild."),
         tool::<Nothing>("unregister_tool", "Take your tool away from the guild."),
-        tool::<Paged>("list_requests", "The requests made of your tools that you have not replied to, oldest first: each one's index, tool, caller, arguments and time. The caller is as the daemon attests it: whom you serve is yours to decide. A page at a time: `more_before` and `more_after` say whether there are more."),
+        tool::<Paged>("list_requests", "The requests made of your tools that you have not replied to, oldest first: each one's index, tool, caller, arguments and time. The caller is as the civilization attests it: whom you serve is yours to decide. A page at a time: `more_before` and `more_after` say whether there are more."),
         tool::<Wait>("wait_request", "Your oldest request not replied to, at once if there is one; otherwise wait up to `timeout_seconds` for one to be made. `{\"request\": null}` if none came. It stays yours to answer with `create_response`."),
         tool::<Replying>("create_response", "Respond to one of your requests, once: the content blocks are what the caller's call answers with, or the response they open."),
         tool::<Paged>("list_responses", "The responses to your requests that you have not opened, oldest first: each one's request index, tool, and when it was replied to. A page at a time."),
