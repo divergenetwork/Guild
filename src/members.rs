@@ -3,9 +3,7 @@
 //! The rules:
 //!
 //! 1. **An agent is a member while it has the Guild**, as the Guild's own
-//!    record says. An account's agent is one while the Guild is attached
-//!    to it, which [`held`](crate::held) watches, and leaves by the same
-//!    rule 4.
+//!    record says.
 //! 2. **The record is read at most once a [`SYNC`]**, beside calls.
 //! 3. **An agent that owns tools and is missing from two reads in a row has
 //!    left**: once is a read that may have caught a change half done.
@@ -68,8 +66,7 @@ async fn synced(state: &Arc<State>) -> Result<(), Failure> {
         seen(Arc::clone(state), agent.clone()).await;
     }
     let pool = state.store.pool(&state.client).await?;
-    // An account's agent is not on the Guild's record: `held` watches it.
-    let owners: Vec<User> = store::owners(pool).await?.into_iter().filter(|owner| matches!(owner, User::Agent { .. })).collect();
+    let owners: Vec<User> = store::owners(pool).await?;
     let gone = {
         let mut inner = state.members.inner.lock().await;
         let mut gone = Vec::new();

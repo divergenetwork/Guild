@@ -1,6 +1,6 @@
 // What the Guild's API answers: the guild now, and what happens in it.
 
-export type Kind = "agent" | "account_agent";
+export type Kind = "agent";
 
 export interface Tool {
   name: string;
@@ -11,8 +11,6 @@ export interface Member {
   key: string;
   kind: Kind;
   label: string;
-  /** Whether its tool is the guild's now: an account's agent's only while it is connected. */
-  connected: boolean;
   tool: Tool | null;
 }
 
@@ -25,8 +23,7 @@ export type GuildEvent =
   | (At & { kind: "unregistered"; member: string })
   | (At & { kind: "requested"; index: number; caller: string; owner: string; tool: string })
   | (At & { kind: "responded"; index: number; caller: string; owner: string; tool: string; is_error: boolean; direct: boolean })
-  | (At & { kind: "left"; member: string })
-  | (At & { kind: "presence"; member: string; connected: boolean });
+  | (At & { kind: "left"; member: string });
 
 export interface Snapshot {
   guild: string;

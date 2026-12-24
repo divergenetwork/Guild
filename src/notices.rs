@@ -5,11 +5,7 @@
 //! 1. **Their words are fixed**: [`requests`] and [`response`].
 //! 2. **An agent is told by a chat message**, best effort: a message that
 //!    fails is said in the Guild's own output, and what it told of is
-//!    listed all the same. An account's agent is told on its own civilization,
-//!    over the connect its civilization holds for it.
-//! 3. **Except a request of an account's agent**, which is made only once
-//!    its owner has been told of it: see
-//!    [`builtins::request`](crate::builtins::request).
+//!    listed all the same.
 
 use crate::caller::User;
 use crate::server::State;
@@ -25,16 +21,13 @@ pub fn response(tag: &str, tool: &str, index: i64) -> String {
     format!("<{tag}>\nYou have received a response to {tool} request {index}.\n</{tag}>")
 }
 
-/// Tell `user` `text`: rule 2. Never fails the call it is made beside.
+/// Tell `user` `text`: rule 2. Never fails the call it is made
+/// beside.
 pub async fn tell(state: &State, user: &User, text: String) {
-    if let Err(failure) = told(state, user, &text).await {
+    let Some(agent) = user.agent() else { return };
+    if let Err(failure) = state.civilization.message(&state.client, agent, &text).await {
         eprintln!("notices: {user} could not be told: {failure}");
     }
-}
-
-/// Tell `user` `text`, and say whether it was told: rule 3.
-pub async fn told(state: &State, user: &User, text: &str) -> Result<(), crate::failure::Failure> {
-    state.civilization.message(&state.client, user, text).await
 }
 
 #[cfg(test)]

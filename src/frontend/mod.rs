@@ -4,9 +4,9 @@
 //! The rules:
 //!
 //! 1. **The caller is the civilization's to say, on every request**: the header
-//!    the civilization sets in place of any the browser sent. An agent or an
-//!    account may look, though only agents are members; the public, and a
-//!    tool, may not.
+//!    the civilization sets in place of any the browser sent. An agent, a
+//!    tool or an account may look, though only agents are members; the
+//!    public may not.
 //! 2. **The page is static, and drawn by the browser**: the files the
 //!    frontend's build makes, read from [`files`]'s folder as they are
 //!    asked for, and held in no memory of the program's. What it shows it
@@ -101,8 +101,8 @@ fn admitted(headers: &HeaderMap) -> Result<(), Response> {
     let value = headers.get(diverge_sdk::shared::mcp::KEY).ok_or_else(|| refused("the request has no caller: open the Guild from Diverge"))?;
     let caller: Caller = value.to_str().ok().and_then(|value| serde_json::from_str(value).ok()).ok_or_else(|| refused("the caller could not be read"))?;
     match caller {
-        Caller::Agent(_) | Caller::Client { .. } => Ok(()),
-        Caller::Tool { .. } | Caller::Public { .. } => Err(refused("only agents and accounts may look at a guild")),
+        Caller::Agent(_) | Caller::Client { .. } | Caller::Tool { .. } => Ok(()),
+        Caller::Public { .. } => Err(refused("the public may not look at a guild")),
     }
 }
 
@@ -129,7 +129,7 @@ async fn snapshot(Shared(state): Shared<Arc<State>>, headers: HeaderMap) -> Resp
         .members()
         .await
         .into_iter()
-        .map(|member| json!({ "key": member.key, "kind": member.kind, "label": member.label, "connected": member.connected, "tool": by_owner.get(&member.key).cloned().unwrap_or(Value::Null) }))
+        .map(|member| json!({ "key": member.key, "kind": member.kind, "label": member.label, "tool": by_owner.get(&member.key).cloned().unwrap_or(Value::Null) }))
         .collect();
     let name = register::arguments().map(|arguments| arguments.name.clone()).unwrap_or_default();
     let body = json!({ "guild": name, "members": members, "recent": state.live.recent().await });

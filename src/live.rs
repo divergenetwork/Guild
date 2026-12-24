@@ -8,9 +8,8 @@
 //! 2. **The latest [`KEPT`] events are kept**, in memory, for a page that
 //!    opens to show what just happened. A restart forgets them.
 //! 3. **The members are kept as they are seen**: the agents that have the
-//!    Guild, the agents accounts hold with it attached, and everyone who
-//!    owns a tool; each by its name where the civilization gives one, and an
-//!    account's agent with whether it is connected.
+//!    Guild, and everyone who owns a tool; each by its name where the
+//!    civilization gives one.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -38,8 +37,6 @@ pub enum Event {
     Responded { at: DateTime<Utc>, index: i64, caller: String, owner: String, tool: String, is_error: bool, direct: bool },
     /// An agent left the guild.
     Left { at: DateTime<Utc>, member: String },
-    /// An account's agent came to be connected, or stopped being so.
-    Presence { at: DateTime<Utc>, member: String, connected: bool },
 }
 
 /// A member, as the page shows it: rule 3.
@@ -47,15 +44,12 @@ pub enum Event {
 pub struct Member {
     /// The member's key, which every event names it by.
     pub key: String,
-    /// `agent`, or `account_agent`.
+    /// `agent`.
     pub kind: &'static str,
     /// What to call it: its name, or its template and index, or its subject.
     pub label: String,
     /// Who it is, as the civilization names it.
     pub user: User,
-    /// Whether its tool is the guild's now: always for an agent of this
-    /// civilization's, and while it is connected for an account's.
-    pub connected: bool,
 }
 
 /// The events and the members.
@@ -98,23 +92,9 @@ impl Live {
     /// known before is kept where none is given now.
     pub async fn seen(&self, user: &User, label: Option<String>) {
         let mut members = self.members.lock().await;
-        let entry = members.entry(user.key()).or_insert_with(|| Member { key: user.key(), kind: kind(user), label: fallback(user), user: user.clone(), connected: matches!(user, User::Agent { .. }) });
+        let entry = members.entry(user.key()).or_insert_with(|| Member { key: user.key(), kind: kind(user), label: fallback(user), user: user.clone() });
         if let Some(label) = label {
             entry.label = label;
-        }
-    }
-
-    /// An account's agent connected or not, said where that changed: rule 3.
-    pub async fn present(&self, user: &User, connected: bool) {
-        let changed = {
-            let mut members = self.members.lock().await;
-            let entry = members.entry(user.key()).or_insert_with(|| Member { key: user.key(), kind: kind(user), label: fallback(user), user: user.clone(), connected: !connected });
-            let changed = entry.connected != connected;
-            entry.connected = connected;
-            changed
-        };
-        if changed {
-            self.say(Event::Presence { at: Utc::now(), member: user.key(), connected }).await;
         }
     }
 
@@ -133,7 +113,6 @@ impl Live {
 fn kind(user: &User) -> &'static str {
     match user {
         User::Agent { .. } => "agent",
-        User::AccountAgent { .. } => "account_agent",
     }
 }
 
@@ -141,7 +120,6 @@ fn kind(user: &User) -> &'static str {
 pub fn fallback(user: &User) -> String {
     match user {
         User::Agent { template, index } => format!("{}#{index}", &template[..template.len().min(8)]),
-        User::AccountAgent { civilization_subject, template, index, .. } => format!("{civilization_subject}:{}#{index}", &template[..template.len().min(8)]),
     }
 }
 
