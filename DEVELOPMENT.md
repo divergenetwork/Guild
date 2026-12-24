@@ -10,18 +10,18 @@ cargo clippy --all-targets
 cargo clippy --all-targets --features dev   # the development build, below
 ```
 
-The image a release publishes is built from `Guild/Containerfile`. Nothing on this page is in it.
+The image a release publishes is built from `Containerfile`. Nothing on this page is in it.
 
 ## The frontend
 
-The frontend is a React app in `Guild/frontend`, built with Vite. The browser draws it; the program only
+The frontend is a React app in `frontend`, built with Vite. The browser draws it; the program only
 serves its built files and two routes the page reads:
 
 - `GET /frontend/state`: the guild now (its name, its members and their tools, the latest events).
 - `GET /frontend/events`: every event as it happens, as server-sent events.
 
 ```bash
-cd Guild/frontend
+cd frontend
 npm ci
 npm run check    # types
 npm run build    # the files a release serves, in dist/
@@ -29,7 +29,7 @@ npm run build    # the files a release serves, in dist/
 
 ## Developing the frontend while it runs
 
-`Guild/Containerfile.dev` builds a development image of Guild:
+`Containerfile.dev` builds a development image of Guild:
 
 - The program is built with its `dev` feature. It watches the page's built files, and tells every open
   page to reload when a new build lands.
@@ -52,7 +52,7 @@ context:
 diverge run images build '{
   "provider": {"issuer": "<provider issuer>", "subject": "<provider subject>"},
   "platforms": ["linux/amd64"],
-  "containerfile": "<the text of Guild/Containerfile.dev>",
+  "containerfile": "<the text of Containerfile.dev>",
   "context": {"volume": "<volume holding the repository>", "path": []}
 }'
 # … {"built":{"digest":"sha256:…"}}
@@ -82,7 +82,7 @@ page is open, its event stream keeps the tool running.
 ### 4. Send your changes as you save them
 
 ```bash
-cd Guild/frontend
+cd frontend
 GUILD_DEV_TOOL='{"template":"<template id>","owner":"template"}' npm run push
 ```
 

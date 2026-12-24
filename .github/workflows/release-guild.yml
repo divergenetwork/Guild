@@ -2,7 +2,7 @@
 # members' tools with, to registry.diverge.network, by hand: Actions,
 # this workflow, Run workflow.
 #
-# The image's version is the `version` of `Guild/Cargo.toml`. It is
+# The image's version is the `version` of `Cargo.toml`. It is
 # tagged with that and with `latest`. What a release does is
 # `release-image.yml`.
 
@@ -25,5 +25,5 @@ jobs:
     uses: ./.github/workflows/release-image.yml
     with:
       image: guild
-      folder: Guild
+      folder: .
       namespace: diverge

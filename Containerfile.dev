@@ -5,7 +5,7 @@
 #
 # Build from the repository's root, which is the context:
 #
-#     podman build -f Guild/Containerfile.dev .
+#     podman build -f Containerfile.dev .
 #
 # Or on a Diverge provider, with `diverge run images build`: see
 # DEVELOPMENT.md.
@@ -18,7 +18,8 @@ RUN apk add --no-cache build-base
 WORKDIR /build
 
 COPY Cargo.toml Cargo.lock ./
-COPY Guild Guild
+COPY src src
+COPY .diverge .diverge
 
 RUN cargo build --release --locked -p guild --features dev
 
@@ -28,15 +29,15 @@ FROM docker.io/library/node:22-alpine3.22@sha256:cd7807368cf24826297cbad5dca1a44
 
 WORKDIR /frontend
 
-COPY Guild/frontend/package.json Guild/frontend/package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY Guild/frontend ./
+COPY frontend ./
 RUN npx vite build --mode development --outDir /usr/share/guild/frontend --emptyOutDir
 
 COPY --from=build /build/target/release/guild /usr/local/bin/guild
-COPY Guild/dev/entrypoint.sh /usr/local/bin/guild-dev
+COPY dev/entrypoint.sh /usr/local/bin/guild-dev
 RUN chmod +x /usr/local/bin/guild-dev
 
-COPY Guild/.diverge /.diverge
+COPY .diverge /.diverge
 
 ENTRYPOINT ["/usr/local/bin/guild-dev"]

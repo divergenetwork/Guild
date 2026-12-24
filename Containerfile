@@ -3,10 +3,10 @@
 # The container proxy is NOT in this image. The provider puts it beside
 # the program at run time.
 #
-# Build from the repository's root, which is the context, since the
-# crate is a member of the workspace there:
+# Build from the repository's root, which is the context, and is the
+# crate's own folder:
 #
-#     podman build -f Guild/Containerfile .
+#     podman build -f Containerfile .
 #
 # The Diverge SDK comes from crates.io, so the build needs the network
 # and nothing else beside the repository.
@@ -20,9 +20,9 @@ FROM docker.io/library/node:22-alpine3.22@sha256:cd7807368cf24826297cbad5dca1a44
 
 WORKDIR /frontend
 
-COPY Guild/frontend/package.json Guild/frontend/package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY Guild/frontend ./
+COPY frontend ./
 RUN npm run build
 
 # rust:1.98.0-alpine3.24: the musl toolchain is the image's default
@@ -35,7 +35,8 @@ RUN apk add --no-cache build-base
 WORKDIR /build
 
 COPY Cargo.toml Cargo.lock ./
-COPY Guild Guild
+COPY src src
+COPY .diverge .diverge
 
 RUN cargo build --release --locked -p guild
 
@@ -51,7 +52,7 @@ COPY --from=frontend /frontend/dist /usr/share/guild/frontend
 # arguments, what it needs, and its icons, read by the registry when the
 # image is pushed. Copied from the source, the same bytes on every
 # platform.
-COPY Guild/.diverge /.diverge
+COPY .diverge /.diverge
 
 # The program's own server, on the loopback: 8080, or whatever `PORT`
 # names. Nothing is exposed: the proxy is the only thing that dials

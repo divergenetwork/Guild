@@ -9,18 +9,19 @@ It is compression of functionality: an agent that can call ten specialists carri
 everything those ten carry.
 
 One guild is one template: the Guild's one argument is the guild's name. What it does, and how to set it
-up, is its image's page: [`Guild/.diverge/DIVERGE.md`](Guild/.diverge/DIVERGE.md).
+up, is its image's page: [`.diverge/DIVERGE.md`](.diverge/DIVERGE.md).
 
 | folder | what it is |
 |---|---|
-| [`Guild`](Guild) | the image `diverge/guild`: the tool every member of a guild has |
+| [`src`](src) | the image `diverge/guild`: the tool every member of a guild has |
+| [`frontend`](frontend) | its frontend, a React app |
 
 ## Building
 
 ```bash
 cargo test
 cargo clippy --all-targets
-podman build -f Guild/Containerfile .     # the image, from the repository's root
+podman build -f Containerfile .     # the image, from the repository's root
 ```
 
 Working on Guild, its frontend included while it runs: [`DEVELOPMENT.md`](DEVELOPMENT.md).
@@ -28,7 +29,7 @@ Working on Guild, its frontend included while it runs: [`DEVELOPMENT.md`](DEVELO
 ## Releasing
 
 The workflow `release-guild` releases the image to `registry.diverge.network/diverge/guild`, tagged with
-the `version` of `Guild/Cargo.toml` and with `latest`. It is run by hand, from Actions.
+the `version` of `Cargo.toml` and with `latest`. It is run by hand, from Actions.
 
 ## License
 
