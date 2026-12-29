@@ -132,8 +132,7 @@ What its template's `authorizer` allows. It makes these requests, and gives a ju
 
 | request | what for |
 |---|---|
-| `tools/get`, of itself | to know which agents have it, and so notice who left |
-| `agents/get`, of its members | to show their names on its page |
+| `tools/get`, of itself | to know which agents have it, and so notice who left, and show their names on its page |
 | `agents/message`, to its members | the messages above |
 
 `"admin"` allows them, and everything else on your civilization. To allow it only these, name an authorizer

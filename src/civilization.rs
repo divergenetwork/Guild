@@ -5,11 +5,11 @@
 //! dialled again when an ask finds it gone. Each request says why it is
 //! made, for the authorizer that decides it.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use diverge_sdk::container_proxy::inside::Client;
 use diverge_sdk::container_proxy::inside::register::request::Request;
-use diverge_sdk::civilization::endpoints::agents::{self, message};
+use diverge_sdk::civilization::endpoints::agents::message;
 use diverge_sdk::civilization::endpoints::tools;
 use diverge_sdk::civilization::reference;
 use diverge_sdk::wire::client::handle::Handle;
@@ -22,9 +22,6 @@ use crate::register;
 
 /// Why the Guild reads its own record.
 const MEMBERS: &str = "Reading which agents have this Guild, to know its members and notice who left";
-
-/// Why the Guild reads an agent.
-const NAMING: &str = "Reading the name of a member of this Guild, to show it on the Guild's page";
 
 /// A request the authorizer refused: what it was for, and what was said
 /// of it, if anything was.
@@ -61,8 +58,9 @@ impl Civilization {
         *self.handle.lock().await = None;
     }
 
-    /// The agents that have the Guild now, from its own record.
-    pub async fn agents(&self, client: &Client, registered: &Request) -> Result<BTreeSet<User>, Failure> {
+    /// The agents that have the Guild now, each with its name where it has
+    /// one, from the Guild's own record.
+    pub async fn agents(&self, client: &Client, registered: &Request) -> Result<BTreeMap<User, Option<String>>, Failure> {
         let handle = self.handle(client).await?;
         let request = tools::get::client::request::Frame { tool: register::own(registered), arguments: false, justification: Some(MEMBERS.to_string()), relay: None };
         let found = match tools::get::client::execute::execute(&handle, &request).await {
@@ -77,21 +75,7 @@ impl Civilization {
                 return Err(Failure::Civilization(error.to_string()));
             }
         };
-        Ok(found.agents.iter().map(|attached| User::Agent { template: attached.template.clone(), index: attached.index as i64 }).collect())
-    }
-
-    /// The agent's name, where it has one.
-    pub async fn name(&self, client: &Client, agent: reference::Agent) -> Result<Option<String>, Failure> {
-        let handle = self.handle(client).await?;
-        let request = agents::get::client::request::Frame { agent, justification: Some(NAMING.to_string()), relay: None };
-        match agents::get::client::execute::execute(&handle, &request).await {
-            Ok(agents::get::server::response::Frame::Found(found)) => Ok(found.name),
-            Ok(_) => Ok(None),
-            Err(error) => {
-                self.forget().await;
-                Err(Failure::Civilization(error.to_string()))
-            }
-        }
+        Ok(found.agents.into_iter().map(|agent| (User::Agent { template: agent.template, index: agent.index as i64 }, agent.name)).collect())
     }
 
     /// Send the agent `text` as a chat message, unwatched, made for the

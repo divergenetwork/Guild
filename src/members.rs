@@ -4,7 +4,8 @@
 //!
 //! 1. **An agent is a member while it has the Guild**, as the Guild's own
 //!    record says.
-//! 2. **The record is read at most once a [`SYNC`]**, beside calls.
+//! 2. **The record is read at most once a [`SYNC`]**, beside calls and when
+//!    the page is opened. It says each member's name too.
 //! 3. **An agent that owns tools and is missing from two reads in a row has
 //!    left**: once is a read that may have caught a change half done.
 //! 4. **Leaving takes its tools away**, with the tool list said to have
@@ -44,7 +45,7 @@ struct Inner {
     missed: HashSet<User>,
 }
 
-/// Rules 2 to 4, beside a call: nothing where the record was read less than
+/// Rules 2 to 4: nothing where the record was read less than
 /// a [`SYNC`] ago.
 pub async fn sync(state: Arc<State>) {
     {
@@ -62,8 +63,8 @@ pub async fn sync(state: Arc<State>) {
 async fn synced(state: &Arc<State>) -> Result<(), Failure> {
     let registered = register::registered().ok_or(Failure::Unregistered)?;
     let present = state.civilization.agents(&state.client, registered).await?;
-    for agent in &present {
-        seen(Arc::clone(state), agent.clone()).await;
+    for (agent, name) in &present {
+        state.live.seen(agent, name.clone()).await;
     }
     let pool = state.store.pool(&state.client).await?;
     let owners: Vec<User> = store::owners(pool).await?;
@@ -71,7 +72,7 @@ async fn synced(state: &Arc<State>) -> Result<(), Failure> {
         let mut inner = state.members.inner.lock().await;
         let mut gone = Vec::new();
         for owner in owners {
-            if present.contains(&owner) {
+            if present.contains_key(&owner) {
                 inner.missed.remove(&owner);
             } else if inner.missed.remove(&owner) {
                 gone.push(owner);
@@ -85,17 +86,6 @@ async fn synced(state: &Arc<State>) -> Result<(), Failure> {
         leave(state, &owner).await?;
     }
     Ok(())
-}
-
-/// `user` seen in the guild, for the frontend: by its name, where the
-/// civilization names it and its name is not known yet.
-pub async fn seen(state: Arc<State>, user: User) {
-    let known = state.live.members().await.into_iter().any(|member| member.key == user.key() && member.label != crate::live::fallback(&user));
-    let name = match (known, user.agent()) {
-        (false, Some(agent)) => state.civilization.name(&state.client, agent).await.ok().flatten(),
-        _ => None,
-    };
-    state.live.seen(&user, name).await;
 }
 
 /// `owner` left: rule 4.

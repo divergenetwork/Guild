@@ -88,14 +88,16 @@ impl Live {
         self.kept.lock().await.iter().cloned().collect()
     }
 
-    /// A member seen, with its label where one is known: rule 3. A label
-    /// known before is kept where none is given now.
-    pub async fn seen(&self, user: &User, label: Option<String>) {
-        let mut members = self.members.lock().await;
-        let entry = members.entry(user.key()).or_insert_with(|| Member { key: user.key(), kind: kind(user), label: fallback(user), user: user.clone() });
-        if let Some(label) = label {
-            entry.label = label;
-        }
+    /// A member seen, with the name it has now, or none: rule 3.
+    pub async fn seen(&self, user: &User, name: Option<String>) {
+        let label = name.unwrap_or_else(|| fallback(user));
+        self.members.lock().await.insert(user.key(), Member { key: user.key(), kind: kind(user), label, user: user.clone() });
+    }
+
+    /// A member that owns a tool, whose name is not told here: one seen
+    /// before keeps the label it has.
+    pub async fn owner(&self, user: &User) {
+        self.members.lock().await.entry(user.key()).or_insert_with(|| Member { key: user.key(), kind: kind(user), label: fallback(user), user: user.clone() });
     }
 
     /// A member gone: rule 3.
@@ -103,7 +105,7 @@ impl Live {
         self.members.lock().await.remove(&user.key());
     }
 
-    /// Every member seen, and whether a label is still owed for each agent.
+    /// Every member seen.
     pub async fn members(&self) -> Vec<Member> {
         self.members.lock().await.values().cloned().collect()
     }
@@ -116,8 +118,8 @@ fn kind(user: &User) -> &'static str {
     }
 }
 
-/// What to call `user` until its name is known.
-pub fn fallback(user: &User) -> String {
+/// What to call `user` where it has no name, or none is known.
+fn fallback(user: &User) -> String {
     match user {
         User::Agent { template, index } => format!("{}#{index}", &template[..template.len().min(8)]),
     }
@@ -155,13 +157,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_member_keeps_its_name_once_known() {
+    async fn a_member_is_called_by_the_name_it_has_now() {
         let live = Live::default();
         let agent = User::Agent { template: "0123456789abcdef".into(), index: 2 };
-        live.seen(&agent, None).await;
+        live.owner(&agent).await;
         assert_eq!(live.members().await[0].label, "01234567#2");
         live.seen(&agent, Some("Fred".into())).await;
-        live.seen(&agent, None).await;
+        // Owning a tool says nothing of its name.
+        live.owner(&agent).await;
         assert_eq!(live.members().await[0].label, "Fred");
+        // Renamed, and then left with none.
+        live.seen(&agent, Some("Freda".into())).await;
+        assert_eq!(live.members().await[0].label, "Freda");
+        live.seen(&agent, None).await;
+        assert_eq!(live.members().await[0].label, "01234567#2");
     }
 }

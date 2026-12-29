@@ -127,12 +127,12 @@ impl ServerHandler for Guild {
             Some(meta) if !attested(&context.meta.0) && attested(&meta.0) => meta,
             _ => &context.meta,
         };
-        let user = match caller::user(meta) {
-            Ok(user) => user,
+        let (user, called) = match caller::user(meta) {
+            Ok(caller) => caller,
             Err(failure) => return Ok(CallToolResponse::from(CallToolResult::error(vec![ContentBlock::text(failure.to_string())]))),
         };
         tokio::spawn(members::sync(self.state.clone()));
-        tokio::spawn(members::seen(self.state.clone(), user.clone()));
+        self.state.live.seen(&user, called).await;
         let name = request.name.to_string();
         let arguments = request.arguments.unwrap_or_default();
         let outcome = if builtins::NAMES.contains(&name.as_str()) {

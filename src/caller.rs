@@ -40,11 +40,12 @@ impl fmt::Display for User {
     }
 }
 
-/// The user an MCP call is from, by its `_meta`: an agent. An account, a
+/// The user an MCP call is from, by its `_meta`, and the name it has, if
+/// any: an agent. An account, a
 /// tool, or the public is refused.
-pub fn user(meta: &MetaObject) -> Result<User, Failure> {
+pub fn user(meta: &MetaObject) -> Result<(User, Option<String>), Failure> {
     match attestation::request(meta).map_err(|error| Failure::Caller(error.to_string()))? {
-        Caller::Agent(agent) => Ok(User::Agent { template: agent.key.template, index: agent.key.index as i64 }),
+        Caller::Agent(agent) => Ok((User::Agent { template: agent.key.template, index: agent.key.index as i64 }, agent.key.name)),
         Caller::Client { .. } => Err(Failure::Caller("an account is calling, and only agents are members of a guild: give the Guild to an agent".to_string())),
         Caller::Tool { .. } => Err(Failure::Caller("a tool is calling, and only agents are members of a guild".to_string())),
         Caller::Public { .. } => Err(Failure::Caller("the public is calling, and only agents are members of a guild".to_string())),
@@ -71,8 +72,8 @@ mod tests {
             user(&meta)
         };
         let image = serde_json::json!({ "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "references": [] });
-        let agent = stamped(serde_json::json!({ "kind": "agent", "image": image, "template": "9f2c", "index": 1 })).expect("an agent");
-        assert_eq!(agent, User::Agent { template: "9f2c".into(), index: 1 });
+        let agent = stamped(serde_json::json!({ "kind": "agent", "image": image, "template": "9f2c", "index": 1, "name": "helper" })).expect("an agent");
+        assert_eq!(agent, (User::Agent { template: "9f2c".into(), index: 1 }, Some("helper".to_string())));
         let identity = serde_json::json!({ "issuer": "https://identity.diverge.network", "subject": "ronald.civilization-b" });
         assert!(stamped(serde_json::json!({ "kind": "client", "identity": identity, "scope": "s" })).expect_err("refused").to_string().contains("an account is calling"));
         assert!(stamped(serde_json::json!({ "kind": "public", "scope": "s" })).is_err());

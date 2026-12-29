@@ -111,6 +111,8 @@ async fn snapshot(Shared(state): Shared<Arc<State>>, headers: HeaderMap) -> Resp
     if let Err(refusal) = admitted(&headers) {
         return refusal;
     }
+    // The members' names, where they are owed: after a restart none is known.
+    members::sync(Arc::clone(&state)).await;
     let tools = match state.store.pool(&state.client).await {
         Ok(pool) => store::tools(pool).await,
         Err(failure) => Err(failure),
@@ -119,9 +121,9 @@ async fn snapshot(Shared(state): Shared<Arc<State>>, headers: HeaderMap) -> Resp
         Ok(tools) => tools,
         Err(failure) => return (StatusCode::SERVICE_UNAVAILABLE, [(header::CACHE_CONTROL, "no-store")], axum::Json(json!({ "error": failure.to_string() }))).into_response(),
     };
-    // Everyone who owns a tool is a member, and is named where they can be.
+    // Everyone who owns a tool is a member.
     for tool in &tools {
-        members::seen(Arc::clone(&state), tool.owner.clone()).await;
+        state.live.owner(&tool.owner).await;
     }
     let by_owner: HashMap<String, Value> = tools.iter().map(|tool| (tool.owner.key(), json!({ "name": tool.name, "description": tool.description }))).collect();
     let members: Vec<Value> = state
