@@ -3,11 +3,12 @@
 //! The rules:
 //!
 //! 1. **Their words are fixed**: [`requests`] and [`response`].
-//! 2. **An agent is told by a chat message**, best effort: a message that
-//!    fails is said in the Guild's own output, and what it told of is
-//!    listed all the same.
+//! 2. **An agent is told by a chat message, tried once.** One that fails is
+//!    said in the Guild's own output, and what it told of is listed all the
+//!    same.
 
 use crate::caller::User;
+use crate::failure::{Failure, refused};
 use crate::server::State;
 
 /// Why a member is told of requests, for the authorizer.
@@ -27,13 +28,15 @@ pub fn response(tag: &str, tool: &str, index: i64) -> String {
     format!("<{tag}>\nYou have received a response to {tool} request {index}.\n</{tag}>")
 }
 
-/// Tell `user` `text`, for the reason `why`: rule 2. Never fails the call it is made
-/// beside.
-pub async fn tell(state: &State, user: &User, text: String, why: &str) {
-    let Some(agent) = user.agent() else { return };
-    if let Err(failure) = state.civilization.message(&state.client, agent, &text, why).await {
+/// Tell `user` `text`, for the reason `why`: rule 2. What came of it is
+/// for whoever waits to know.
+pub async fn tell(state: &State, user: &User, text: String, why: &str) -> Result<(), Failure> {
+    let agent = user.agent().ok_or_else(|| refused!("{user} is no agent"))?;
+    let told = state.civilization.message(&state.client, agent, &text, why).await;
+    if let Err(failure) = &told {
         eprintln!("notices: {user} could not be told: {failure}");
     }
+    told
 }
 
 #[cfg(test)]

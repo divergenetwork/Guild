@@ -100,7 +100,7 @@ pub fn served(name: &str, description: &str, schema: &Value, owner: &User) -> To
                 "type": "integer",
                 "minimum": 1,
                 "maximum": WAIT_MOST,
-                "description": "How long to wait for the reply, in seconds: given, a reply within it is this call's result. Absent, the call answers at once with the request's index, and the response comes later."
+                "description": "How long to wait for the reply, in seconds: given, a reply within it is this call's result. Absent, the call answers with the request's index once they are told of it, and the response comes later."
             }
         },
         "required": ["arguments"],

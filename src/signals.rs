@@ -13,6 +13,12 @@
 //!    listed. A call whose time is up takes its place back first, and then
 //!    takes a reply handed over at that same moment, so a reply is never
 //!    lost between the two.
+//! 3. **Who is waiting is known**: every member with a call to the Guild
+//!    that waits for something, for as long as it does. A call held until a
+//!    member is told ([`told`](Signals::told)) is let go where that member
+//!    is itself waiting. A message may reach an agent only when what it is
+//!    doing ends, so agents that wait for each other would wait for good:
+//!    of any circle of them, at least one is let go, and goes on.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -29,6 +35,35 @@ pub struct Signals {
     pub requests: Bells,
     pub responses: Bells,
     direct: Mutex<HashMap<i64, oneshot::Sender<Reply>>>,
+    waiting: Waiting,
+}
+
+/// Every member that is waiting, by key, and in how many calls: rule 3.
+struct Waiting(watch::Sender<HashMap<String, usize>>);
+
+impl Default for Waiting {
+    fn default() -> Waiting {
+        Waiting(watch::channel(HashMap::new()).0)
+    }
+}
+
+/// That a member is waiting, until this is dropped: rule 3.
+pub struct Waits<'a> {
+    waiting: &'a Waiting,
+    key: String,
+}
+
+impl Drop for Waits<'_> {
+    fn drop(&mut self) {
+        self.waiting.0.send_modify(|waiting| {
+            if let Some(calls) = waiting.get_mut(&self.key) {
+                *calls -= 1;
+                if *calls == 0 {
+                    waiting.remove(&self.key);
+                }
+            }
+        });
+    }
 }
 
 /// One bell per member, by their key: rule 1.
@@ -77,6 +112,24 @@ impl Bells {
 }
 
 impl Signals {
+    /// The member `key` waits, until what this answers is dropped: rule 3.
+    pub fn waits(&self, key: String) -> Waits<'_> {
+        self.waiting.0.send_modify(|waiting| *waiting.entry(key.clone()).or_default() += 1);
+        Waits { waiting: &self.waiting, key }
+    }
+
+    /// Hold a call until the member `key` was told, and what came of
+    /// `telling` it; or nothing, where that member is itself waiting, or
+    /// comes to be: rule 3.
+    pub async fn told<T>(&self, key: &str, telling: impl Future<Output = T>) -> Option<T> {
+        let mut waiting = self.waiting.0.subscribe();
+        tokio::select! {
+            biased;
+            told = telling => Some(told),
+            _ = waiting.wait_for(|waiting| waiting.contains_key(key)) => None,
+        }
+    }
+
     /// A call waits for the reply to request `index`: rule 2.
     pub async fn await_reply(&self, index: i64) -> oneshot::Receiver<Reply> {
         let (sender, receiver) = oneshot::channel();
@@ -135,6 +188,47 @@ mod tests {
         assert!(signals.give_reply(4, reply()).await, "the waiting call takes it");
         assert_eq!(receiver.await.expect("given"), reply());
         assert!(!signals.give_reply(4, reply()).await, "no one waits any more");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn of_members_that_wait_for_each_other_one_is_let_go_and_others_are_held() {
+        let signals = Arc::new(Signals::default());
+        // A call of `caller`'s, held for `owner`, whom nobody ever gets to tell.
+        let hold = |caller: &'static str, owner: &'static str| {
+            let signals = signals.clone();
+            tokio::spawn(async move {
+                let _waits = signals.waits(caller.to_string());
+                signals.told(owner, std::future::pending::<()>()).await
+            })
+        };
+        let hour = Duration::from_secs(3600);
+        // Held for as long as it takes.
+        let mut ann = hold("ann", "bob");
+        assert!(tokio::time::timeout(hour, &mut ann).await.is_err());
+        // In a circle of two, of three, and of one alone, one is let go, and
+        // what it was doing can end.
+        for circle in [vec![ann, hold("bob", "ann")], vec![hold("ann", "bob"), hold("bob", "cy"), hold("cy", "ann")], vec![hold("dee", "dee")]] {
+            let (first, _, others) = futures_util::future::select_all(circle).await;
+            assert_eq!(first.expect("let go"), None);
+            for other in others {
+                other.abort();
+                let _ = other.await;
+            }
+        }
+        // One that waits for something else lets go of those held for it, too.
+        let mut ann = hold("ann", "bob");
+        assert!(tokio::time::timeout(hour, &mut ann).await.is_err());
+        let waits = signals.waits("bob".to_string());
+        assert_eq!(ann.await.expect("let go"), None);
+        drop(waits);
+        // Nobody is left waiting, a call dropped half way included.
+        let dropped = hold("ann", "bob");
+        tokio::task::yield_now().await;
+        dropped.abort();
+        let _ = dropped.await;
+        assert!(signals.waiting.0.borrow().is_empty());
+        // What came of telling is answered where it is known.
+        assert_eq!(signals.told("bob", async { 7 }).await, Some(7));
     }
 
     #[tokio::test]

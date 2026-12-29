@@ -73,6 +73,20 @@ impl Store {
     }
 }
 
+/// A store of a new database, for a test, on the server
+/// `GUILD_TEST_POSTGRES` names, as `postgres://user@host:port`. Nothing
+/// where it names none.
+#[cfg(test)]
+pub async fn fresh(name: &str) -> Option<Store> {
+    let server = std::env::var("GUILD_TEST_POSTGRES").ok()?;
+    let name = format!("guild_{name}_{}", std::process::id());
+    let admin = PgPool::connect(&format!("{server}/postgres")).await.expect("the server");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}"))).execute(&admin).await.expect("a database");
+    let pool = PgPool::connect(&format!("{server}/{name}")).await.expect("the database");
+    sqlx::raw_sql(DDL).execute(&pool).await.expect("the schema");
+    Some(Store { pool: OnceCell::new_with(Some(pool)) })
+}
+
 /// A registered tool: rule 1.
 #[derive(Debug, Clone)]
 pub struct Registered {

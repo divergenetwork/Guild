@@ -12,6 +12,9 @@
 //! 3. **With `timeout_seconds`, the call waits for the reply** that long:
 //!    a reply within it is the call's result, and is never listed or told
 //!    of. Without, or past it, the call answers with the request's index.
+//!    Without, it does once its owner was told of the request, or could not
+//!    be, which it says and why; or at once, where its owner is itself
+//!    waiting: see [`signals`](crate::signals).
 //! 4. **A member handles only their own requests**, and each once:
 //!    `create_response`.
 //! 5. **A reply not taken by its call is the caller's response**: listed,
@@ -204,6 +207,7 @@ pub async fn call(state: &Arc<State>, user: &User, name: &str, arguments: JsonOb
         "wait_request" => {
             let asked: Wait = parameters(arguments)?;
             let timeout = seconds("timeout_seconds", asked.timeout_seconds)?;
+            let _waits = state.signals.waits(user.key());
             let found = state.signals.requests.wait(&user.key(), timeout, || store::oldest_unhandled(pool, user)).await?;
             Ok(CallToolResult::structured(json!({ "request": found })))
         }
@@ -227,12 +231,25 @@ pub async fn call(state: &Arc<State>, user: &User, name: &str, arguments: JsonOb
         "wait_response" => {
             let asked: Wait = parameters(arguments)?;
             let timeout = seconds("timeout_seconds", asked.timeout_seconds)?;
+            let _waits = state.signals.waits(user.key());
             match state.signals.responses.wait(&user.key(), timeout, || store::open_oldest(pool, user)).await? {
                 Some(found) => Ok(opened(found)),
                 None => Ok(CallToolResult::success(vec![ContentBlock::text("none")])),
             }
         }
         _ => Err(refused!("the Guild has no tool named {name}")),
+    }
+}
+
+/// What a call answers whose reply is not its own: that request `index`
+/// is made, and whether its owner was `told` of it, which is nothing
+/// where that is not known yet. Rule 3.
+fn made(index: i64, tool: &Registered, told: Option<Result<(), Failure>>) -> String {
+    let made = format!("Request {index} is made of {} ({}). Its response comes to you later: `wait_response`, or `list_responses` and `open_response`.", tool.name, tool.owner);
+    match told {
+        Some(Ok(())) => made,
+        Some(Err(why)) => format!("{made} They could not be told of it, and find it only when they look at their requests: {why}."),
+        None => format!("{made} They are being told of it."),
     }
 }
 
@@ -253,13 +270,15 @@ pub async fn request(state: &Arc<State>, user: &User, tool: &Registered, argumen
     state.signals.requests.ring(&tool.owner.key()).await;
     let count = store::unhandled_count(pool, &tool.owner).await?;
     let tag = register::arguments().map(|arguments| arguments.tag()).unwrap_or_else(|| "Guild".to_string());
-    tokio::spawn({
+    // In a task of its own, so that they are told though the call is let go.
+    let telling = tokio::spawn({
         let (state, owner) = (state.clone(), tool.owner.clone());
         async move { notices::tell(&state, &owner, notices::requests(&tag, count), notices::REQUESTED).await }
     });
-    let made = format!("Request {index} is made of {} ({}). Its response comes to you later: `wait_response`, or `list_responses` and `open_response`.", tool.name, tool.owner);
+    let _waits = state.signals.waits(user.key());
     let (Some(timeout), Some(mut waiting)) = (timeout, waiting) else {
-        return Ok(CallToolResult::success(vec![ContentBlock::text(made)]));
+        let told = state.signals.told(&tool.owner.key(), telling).await.and_then(Result::ok);
+        return Ok(CallToolResult::success(vec![ContentBlock::text(made(index, tool, told))]));
     };
     if let Ok(Ok(reply)) = tokio::time::timeout(timeout, &mut waiting).await {
         return Ok(result(&reply));
@@ -269,7 +288,8 @@ pub async fn request(state: &Arc<State>, user: &User, tool: &Registered, argumen
     if let Ok(reply) = waiting.try_recv() {
         return Ok(result(&reply));
     }
-    Ok(CallToolResult::success(vec![ContentBlock::text(format!("No reply came within {} seconds. {made}", timeout.as_secs()))]))
+    let told = if telling.is_finished() { telling.await.ok() } else { None };
+    Ok(CallToolResult::success(vec![ContentBlock::text(format!("No reply came within {} seconds. {}", timeout.as_secs(), made(index, tool, told)))]))
 }
 
 /// `owner`'s request `index` answered with `reply`: rules 3 to 5. To the
@@ -290,7 +310,9 @@ pub async fn answer(state: &Arc<State>, owner: &User, index: i64, reply: Reply) 
     let tag = register::arguments().map(|arguments| arguments.tag()).unwrap_or_else(|| "Guild".to_string());
     tokio::spawn({
         let state = state.clone();
-        async move { notices::tell(&state, &replied.caller, notices::response(&tag, &replied.tool, index), notices::RESPONDED).await }
+        async move {
+            let _ = notices::tell(&state, &replied.caller, notices::response(&tag, &replied.tool, index), notices::RESPONDED).await;
+        }
     });
     Ok(())
 }
@@ -319,5 +341,83 @@ mod tests {
         assert!(serde_json::from_value::<Called>(json!({ "arguments": {}, "timeout_seconds": 60 })).is_ok());
         assert!(serde_json::from_value::<Called>(json!({ "q": 1 })).is_err());
         assert!(seconds("timeout_seconds", 0).is_err() && seconds("timeout_seconds", 3601).is_err() && seconds("timeout_seconds", 3600).is_ok());
+    }
+
+    /// Rule 3, whole, against a database: what a call says of its owner
+    /// being told. Nothing without `GUILD_TEST_POSTGRES`: see
+    /// [`fresh`](crate::store::fresh).
+    #[tokio::test]
+    async fn a_call_says_what_came_of_telling_its_owner() {
+        use crate::civilization::Civilization;
+        use crate::civilization::fake::Fake;
+        let Some(store) = store::fresh("telling").await else { return };
+        register::faked().await;
+        let fake = Arc::new(Fake::default());
+        let state = Arc::new(State { store, civilization: Civilization::of(fake.clone()), ..State::default() });
+        let agent = |index: i64| User::Agent { template: "9f2c".into(), index };
+        let (ann, bob) = (agent(1), agent(2));
+        let object = |value: Value| value.as_object().cloned().expect("an object");
+        for (user, name) in [(&ann, "ask_ann"), (&bob, "ask_bob")] {
+            call(&state, user, "register_tool", object(json!({ "name": name, "description": "Asks.", "input_schema": { "type": "object" } }))).await.expect("registered");
+        }
+        let pool = state.store.pool(&state.client).await.expect("a pool");
+        let ask = |user: &User, name: &'static str, timeout: Option<u64>| {
+            let (state, user) = (state.clone(), user.clone());
+            async move {
+                let tool = store::tool(state.store.pool(&state.client).await?, name).await?.expect("registered");
+                let mut arguments = object(json!({ "arguments": {} }));
+                if let Some(timeout) = timeout {
+                    arguments.insert("timeout_seconds".to_string(), json!(timeout));
+                }
+                let answered = request(&state, &user, &tool, arguments).await?;
+                Ok::<_, Failure>((answered.is_error, serde_json::to_value(&answered.content).expect("JSON")[0]["text"].as_str().expect("text").to_string()))
+            }
+        };
+        // Told: nothing more is said.
+        let (is_error, said) = ask(&ann, "ask_bob", None).await.expect("asked");
+        assert!(is_error == Some(false) && said.starts_with("Request 1 is made of ask_bob") && said.ends_with("`open_response`."), "{said}");
+        assert_eq!(fake.told.lock().await.as_slice(), [(bob.key(), "<Guild-legal>\nYou have 1 requests.\n</Guild-legal>".to_string())]);
+        // Held while bob takes no message, and answered once bob does.
+        fake.busy.send_modify(|busy| { busy.insert(bob.key()); });
+        let mut held = tokio::spawn(ask(&ann, "ask_bob", None));
+        assert!(tokio::time::timeout(Duration::from_millis(500), &mut held).await.is_err());
+        fake.busy.send_modify(|busy| { busy.clear(); });
+        assert!(held.await.expect("answered").expect("asked").1.ends_with("`open_response`."));
+        // Neither takes a message, and each calls the other: one is answered,
+        // and goes on, and once it takes messages the other is.
+        fake.busy.send_modify(|busy| { busy.extend([ann.key(), bob.key()]); });
+        let (first, _, others) = futures_util::future::select_all([tokio::spawn(ask(&ann, "ask_bob", None)), tokio::spawn(ask(&bob, "ask_ann", None))]).await;
+        let (_, said) = first.expect("answered").expect("asked");
+        assert!(said.ends_with("They are being told of it."), "{said}");
+        fake.busy.send_modify(|busy| { busy.clear(); });
+        for other in others {
+            other.await.expect("answered").expect("asked");
+        }
+        fake.busy.send_modify(|busy| { busy.insert(bob.key()); });
+        // Its time up before bob is told, which it says.
+        let (_, said) = ask(&ann, "ask_bob", Some(1)).await.expect("asked");
+        assert!(said.starts_with("No reply came within 1 seconds.") && said.ends_with("They are being told of it."), "{said}");
+        fake.busy.send_modify(|busy| { busy.clear(); });
+        // Refused, with the authorizer's reason and without: said, no error, and the request stands.
+        for (reason, end) in [(None, "not authorized to message that agent."), (Some("not on Sundays".to_string()), "not authorized to message that agent: not on Sundays.")] {
+            *fake.refusal.lock().await = Some(reason);
+            for timeout in [None, Some(1)] {
+                let before = store::unhandled_count(pool, &bob).await.expect("counted");
+                let (is_error, said) = ask(&ann, "ask_bob", timeout).await.expect("asked");
+                assert!(is_error == Some(false) && said.contains("could not be told") && said.ends_with(end), "{said}");
+                assert_eq!(store::unhandled_count(pool, &bob).await.expect("counted"), before + 1);
+            }
+        }
+        // A reply in time is the call's, told or not.
+        let asking = tokio::spawn(ask(&ann, "ask_bob", Some(30)));
+        let index = loop {
+            let last = store::unhandled(pool, &bob).await.expect("listed").last().expect("one").index;
+            if last == 10 {
+                break last;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        answer(&state, &bob, index, Reply { content: vec![json!({ "type": "text", "text": "yes" })], is_error: false }).await.expect("answered");
+        assert_eq!(asking.await.expect("answered").expect("asked").1, "yes");
     }
 }

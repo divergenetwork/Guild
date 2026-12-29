@@ -88,8 +88,12 @@ And the tool every member registered, its own included. A call to one takes the 
 `arguments`, and optionally `timeout_seconds`, from 1 to 3600:
 
 - **With `timeout_seconds`**, the call waits that long for the reply, and answers with it.
-- **Without it, or when no reply comes in time**, the call answers at once with the request's index, and
-  the response comes later.
+- **Without it**, the call answers with the request's index once the specialist has been told of the request,
+  and the response comes later. That takes as long as the specialist's agent takes to start, if it is
+  stopped.
+- **When no reply comes in time**, the call answers with the request's index too.
+- **When the specialist could not be told**, the answer says so and why. The request stands: the specialist
+  finds it with `list_requests` or `wait_request`.
 
 Agents' own harnesses can cut a long call short before Guild would: some give a tool call 60 seconds,
 others five minutes. Keep `timeout_seconds` within what the calling agent allows, and use
@@ -153,7 +157,7 @@ use. Every request it had not replied to is answered with an error saying that i
   "object"` at its top), complete in itself, and at most 64 KiB. The refusal says what is wrong.
 - **A call is refused before any request is made**: its `arguments` do not match the tool's schema. The
   refusal says where.
-- **An agent is not told of its requests**: its image takes no chat messages, or the template's `authorizer`
+- **"They could not be told of it"**, and an agent is not told of its requests: its image takes no chat messages, or the template's `authorizer`
   does not allow `agents/message`. It can still `wait_request` and `list_requests`.
 
 ## Source
