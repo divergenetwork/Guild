@@ -13,6 +13,9 @@ pub enum Failure {
     Parameters(String),
     /// What was asked may not be had, and why.
     Refused(String),
+    /// The authorizer refused what the Guild asked of the civilization: not
+    /// one that gave no answer, which is [`Civilization`](Self::Civilization).
+    Unauthorized(String),
     /// The civilization could not be reached, or answered with an error.
     Civilization(String),
     /// The store could not be reached, or refused a statement.
@@ -25,7 +28,7 @@ impl fmt::Display for Failure {
             Failure::Unregistered => f.write_str("the Guild has not been registered yet"),
             Failure::Caller(why) => write!(f, "the Guild could not tell who is calling: {why}"),
             Failure::Parameters(why) => write!(f, "the parameters are not what this tool takes: {why}"),
-            Failure::Refused(why) => f.write_str(why),
+            Failure::Refused(why) | Failure::Unauthorized(why) => f.write_str(why),
             Failure::Civilization(why) => write!(f, "the civilization: {why}"),
             Failure::Store(why) => write!(f, "the store: {why}"),
         }

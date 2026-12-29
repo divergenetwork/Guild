@@ -6,6 +6,9 @@
 //!    record says.
 //! 2. **The record is read at most once a [`SYNC`]**, beside calls and when
 //!    the page is opened. It says each member's name too.
+//!    Where the authorizer refuses it, it is not asked for again while this
+//!    container runs: nobody is then seen to leave. Any other failure is
+//!    tried again.
 //! 3. **An agent that owns tools and is missing from two reads in a row has
 //!    left**: once is a read that may have caught a change half done.
 //! 4. **Leaving takes its tools away**, with the tool list said to have
@@ -33,7 +36,8 @@ use crate::store::{self, Reply};
 /// How often the record is read at most: rule 2.
 pub const SYNC: Duration = Duration::from_secs(60);
 
-/// When the record was last read, and who was missing from it then.
+/// When the record was last read, who was missing from it then, and
+/// whether the authorizer refused it.
 #[derive(Default)]
 pub struct Members {
     inner: Mutex<Inner>,
@@ -43,6 +47,7 @@ pub struct Members {
 struct Inner {
     last: Option<Instant>,
     missed: HashSet<User>,
+    refused: bool,
 }
 
 /// Rules 2 to 4: nothing where the record was read less than
@@ -50,14 +55,18 @@ struct Inner {
 pub async fn sync(state: Arc<State>) {
     {
         let mut inner = state.members.inner.lock().await;
-        if inner.last.is_some_and(|last| last.elapsed() < SYNC) {
+        if inner.refused || inner.last.is_some_and(|last| last.elapsed() < SYNC) {
             return;
         }
         inner.last = Some(Instant::now());
     }
-    if let Err(failure) = synced(&state).await {
-        eprintln!("members: the guild's members could not be read: {failure}");
+    let Err(failure) = synced(&state).await else { return };
+    if let Failure::Unauthorized(why) = &failure {
+        state.members.inner.lock().await.refused = true;
+        eprintln!("members: {why}. It is not asked again until the Guild next starts, and nobody is seen to leave until then");
+        return;
     }
+    eprintln!("members: the guild's members could not be read: {failure}");
 }
 
 async fn synced(state: &Arc<State>) -> Result<(), Failure> {
@@ -101,4 +110,32 @@ pub async fn leave(state: &Arc<State>, owner: &User) -> Result<(), Failure> {
         builtins::answer(state, owner, index, reply).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::civilization::Civilization;
+    use crate::civilization::fake::Fake;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_record_is_not_asked_for_again_and_any_other_failure_is() {
+        register::faked().await;
+        let fake = Arc::new(Fake::default());
+        let state = Arc::new(State { civilization: Civilization::of(fake.clone()), ..State::default() });
+        // An authorizer that gave no answer has not refused.
+        *fake.unread.lock().await = Some((false, "it is down".to_string()));
+        for reads in 1..=3 {
+            sync(state.clone()).await;
+            sync(state.clone()).await;
+            assert_eq!(*fake.reads.lock().await, reads, "at most once a SYNC");
+            tokio::time::advance(SYNC).await;
+        }
+        *fake.unread.lock().await = Some((true, "not you".to_string()));
+        for _ in 0..3 {
+            sync(state.clone()).await;
+            assert_eq!(*fake.reads.lock().await, 4);
+            tokio::time::advance(SYNC).await;
+        }
+    }
 }

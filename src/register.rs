@@ -50,3 +50,12 @@ pub async fn register(Json(request): Json<Request>) -> Result<StatusCode, (Statu
     }
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// Register the Guild `legal`, for a test, where none has yet: the
+/// registration is the program's one.
+#[cfg(test)]
+pub async fn faked() {
+    let image = json!({ "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "references": [] });
+    let request = json!({ "kind": "tool", "image": image, "template": "77aa", "owner": "template", "arguments": { "name": "legal" } });
+    let _ = register(Json(serde_json::from_value(request).expect("a registration"))).await;
+}

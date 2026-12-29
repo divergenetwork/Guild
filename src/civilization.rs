@@ -27,7 +27,7 @@ const MEMBERS: &str = "Reading which agents have this Guild, to know its members
 /// of it, if anything was.
 fn unauthorized(what: &str, why: Option<String>) -> Failure {
     let why = why.map(|why| format!(": {why}")).unwrap_or_default();
-    Failure::Civilization(format!("the Guild is not authorized to {what}{why}"))
+    Failure::Unauthorized(format!("the Guild is not authorized to {what}{why}"))
 }
 
 /// A request the authorizer gave no answer to, and why.
@@ -39,6 +39,9 @@ fn unanswered(what: &str, why: &str) -> Failure {
 #[derive(Default)]
 pub struct Civilization {
     handle: Mutex<Option<Handle>>,
+    /// A fake, which a test plays the civilization's part through.
+    #[cfg(test)]
+    fake: Option<std::sync::Arc<fake::Fake>>,
 }
 
 impl Civilization {
@@ -61,6 +64,10 @@ impl Civilization {
     /// The agents that have the Guild now, each with its name where it has
     /// one, from the Guild's own record.
     pub async fn agents(&self, client: &Client, registered: &Request) -> Result<BTreeMap<User, Option<String>>, Failure> {
+        #[cfg(test)]
+        if let Some(fake) = &self.fake {
+            return fake.agents().await;
+        }
         let handle = self.handle(client).await?;
         let request = tools::get::client::request::Frame { tool: register::own(registered), arguments: false, justification: Some(MEMBERS.to_string()), relay: None };
         let found = match tools::get::client::execute::execute(&handle, &request).await {
@@ -82,6 +89,10 @@ impl Civilization {
     /// reason `justification`: `Ok` once the civilization says its program
     /// has it.
     pub async fn message(&self, client: &Client, agent: reference::Agent, text: &str, justification: &str) -> Result<(), Failure> {
+        #[cfg(test)]
+        if let Some(fake) = &self.fake {
+            return fake.message(&agent, text).await;
+        }
         let handle = self.handle(client).await?;
         let request = message::client::request::Frame { agent, message: message::client::request::Message::Chat { content: vec![ContentBlock::text(text)] }, watch: None, justification: Some(justification.to_string()), relay: None };
         match message::client::execute::execute(&handle, &request).await {
@@ -96,6 +107,68 @@ impl Civilization {
                 self.forget().await;
                 Err(Failure::Civilization(error.to_string()))
             }
+        }
+    }
+}
+
+/// The civilization's part, played by a test.
+#[cfg(test)]
+pub mod fake {
+    use std::collections::HashSet;
+    use std::sync::Arc;
+
+    use tokio::sync::watch;
+
+    use super::*;
+
+    /// Who has the Guild, what was asked, and what is refused.
+    pub struct Fake {
+        /// Why the record is not read, where it is not: `true` where the
+        /// authorizer refused it.
+        pub unread: Mutex<Option<(bool, String)>>,
+        /// How many times the record was asked for.
+        pub reads: Mutex<usize>,
+        /// Every agent told something, and what.
+        pub told: Mutex<Vec<(String, String)>>,
+        /// Why messages are refused, where they are: the authorizer's own
+        /// message, if it says one.
+        pub refusal: Mutex<Option<Option<String>>>,
+        /// The agents that take no message for now: one sent to them waits.
+        pub busy: watch::Sender<HashSet<String>>,
+    }
+
+    impl Default for Fake {
+        fn default() -> Fake {
+            Fake { unread: Mutex::default(), reads: Mutex::default(), told: Mutex::default(), refusal: Mutex::default(), busy: watch::channel(HashSet::new()).0 }
+        }
+    }
+
+    impl Civilization {
+        /// What asks `fake`, and no civilization.
+        pub fn of(fake: Arc<Fake>) -> Civilization {
+            Civilization { fake: Some(fake), ..Civilization::default() }
+        }
+    }
+
+    impl Fake {
+        pub async fn agents(&self) -> Result<BTreeMap<User, Option<String>>, Failure> {
+            *self.reads.lock().await += 1;
+            match self.unread.lock().await.clone() {
+                Some((true, why)) => Err(unauthorized("read its own record", Some(why))),
+                Some((false, why)) => Err(unanswered("read its own record", &why)),
+                None => Ok(BTreeMap::new()),
+            }
+        }
+
+        pub async fn message(&self, agent: &reference::Agent, text: &str) -> Result<(), Failure> {
+            let reference::Agent::TemplateIndex { template, index } = agent else { panic!("an agent is named once and for all") };
+            let key = format!("agent {template}#{index}");
+            if let Some(why) = self.refusal.lock().await.clone() {
+                return Err(unauthorized("message that agent", why));
+            }
+            let _ = self.busy.subscribe().wait_for(|busy| !busy.contains(&key)).await;
+            self.told.lock().await.push((key, text.to_string()));
+            Ok(())
         }
     }
 }
