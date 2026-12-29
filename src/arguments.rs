@@ -14,8 +14,8 @@ pub const NAME_MOST: usize = 32;
 #[schemars(title = "Arguments", example = example())]
 pub struct Arguments {
     /// The guild's name: 1 to 32 lowercase letters, digits and dashes,
-    /// beginning with a letter. Every agent given a Guild of the same
-    /// name is in the same guild, and its tools are named
+    /// beginning with a letter. Every agent given the same Guild
+    /// template is in the same guild, and its tools are named
     /// `guild-<name>_…` to it.
     pub name: String,
 }

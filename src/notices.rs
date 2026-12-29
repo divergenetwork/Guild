@@ -10,6 +10,12 @@
 use crate::caller::User;
 use crate::server::State;
 
+/// Why a member is told of requests, for the authorizer.
+pub const REQUESTED: &str = "Telling a member of this Guild that others have made requests of its tool";
+
+/// Why a member is told of a response, for the authorizer.
+pub const RESPONDED: &str = "Telling a member of this Guild that its request has a response";
+
 /// The words of a notice of requests: rule 1. `count` is every request the
 /// member has not handled.
 pub fn requests(tag: &str, count: i64) -> String {
@@ -21,11 +27,11 @@ pub fn response(tag: &str, tool: &str, index: i64) -> String {
     format!("<{tag}>\nYou have received a response to {tool} request {index}.\n</{tag}>")
 }
 
-/// Tell `user` `text`: rule 2. Never fails the call it is made
+/// Tell `user` `text`, for the reason `why`: rule 2. Never fails the call it is made
 /// beside.
-pub async fn tell(state: &State, user: &User, text: String) {
+pub async fn tell(state: &State, user: &User, text: String, why: &str) {
     let Some(agent) = user.agent() else { return };
-    if let Err(failure) = state.civilization.message(&state.client, agent, &text).await {
+    if let Err(failure) = state.civilization.message(&state.client, agent, &text, why).await {
         eprintln!("notices: {user} could not be told: {failure}");
     }
 }

@@ -255,7 +255,7 @@ pub async fn request(state: &Arc<State>, user: &User, tool: &Registered, argumen
     let tag = register::arguments().map(|arguments| arguments.tag()).unwrap_or_else(|| "Guild".to_string());
     tokio::spawn({
         let (state, owner) = (state.clone(), tool.owner.clone());
-        async move { notices::tell(&state, &owner, notices::requests(&tag, count)).await }
+        async move { notices::tell(&state, &owner, notices::requests(&tag, count), notices::REQUESTED).await }
     });
     let made = format!("Request {index} is made of {} ({}). Its response comes to you later: `wait_response`, or `list_responses` and `open_response`.", tool.name, tool.owner);
     let (Some(timeout), Some(mut waiting)) = (timeout, waiting) else {
@@ -290,7 +290,7 @@ pub async fn answer(state: &Arc<State>, owner: &User, index: i64, reply: Reply) 
     let tag = register::arguments().map(|arguments| arguments.tag()).unwrap_or_else(|| "Guild".to_string());
     tokio::spawn({
         let state = state.clone();
-        async move { notices::tell(&state, &replied.caller, notices::response(&tag, &replied.tool, index)).await }
+        async move { notices::tell(&state, &replied.caller, notices::response(&tag, &replied.tool, index), notices::RESPONDED).await }
     });
     Ok(())
 }

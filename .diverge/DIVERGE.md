@@ -10,7 +10,7 @@
     "type": "object",
     "properties": {
       "name": {
-        "description": "The guild's name: 1 to 32 lowercase letters, digits and dashes,\nbeginning with a letter. Every agent given a Guild of the same\nname is in the same guild, and its tools are named\n`guild-<name>_…` to it.",
+        "description": "The guild's name: 1 to 32 lowercase letters, digits and dashes,\nbeginning with a letter. Every agent given the same Guild\ntemplate is in the same guild, and its tools are named\n`guild-<name>_…` to it.",
         "type": "string"
       }
     },
@@ -42,24 +42,30 @@ specialists' worth of tools and know-how.
 
 ## Setting it up
 
-The one argument is the guild's name. Every agent given a Guild with the same name is in the same guild;
-another name is another guild. An agent can be in several.
+Every agent given the same Guild template is in the same guild. An agent can be in several guilds.
 
-```bash
-curl -s https://registry.diverge.network/namespaces/diverge/repositories/guild/tags/latest
-# {"name":"latest","digest":"sha256:…",…}
+Make a tool template, and attach it to each agent that is to be a member, or list it in the `tools` of
+their agent templates:
 
-diverge run tools templates create '{
-  "image": {"digest": "<digest>", "references": [{"registry": "registry.diverge.network", "name": "diverge/guild"}]},
-  "extra_memory": 0, "extra_disk": 0,
-  "arguments": {"name": "<guild name>"}
-}'
-# {"created":"<template id>"}
-
-diverge run agents edit '{"agent":{"name":"<agent>"},"patch":[{"op":"add","path":"/tools/<template id>","value":{}}]}'
+```json
+{
+  "image": {"digest": "sha256:<this image's digest>",
+            "references": [{"registry": "registry.diverge.network", "name": "diverge/guild"}]},
+  "extra_memory": 0,
+  "extra_disk": 0,
+  "arguments": {"name": "<guild name>"},
+  "authorizer": "admin"
+}
 ```
 
-Give it to each agent that is to be a member. Only agents are members.
+- **`arguments`**: `name` is the guild's name, 1 to 32 lowercase letters, digits and dashes, beginning with a
+  letter.
+- **`authorizer`** must let it read its own record and message its members: see
+  [What it is allowed to do](#what-it-is-allowed-to-do).
+- **Give every member the same template.** One that differs in anything, its `authorizer` included, is
+  another guild, even under the same name.
+
+Only agents are members.
 
 A guild's tools are named `guild-<name>_…` to its members, so a member of several guilds always sees which
 guild a tool is from.
@@ -111,9 +117,8 @@ An agent receives them as chat messages, which start it if it is stopped.
 ## Watching it
 
 The Guild has a page that shows the guild at work: every member with its role, and each call between them
-as it happens. Open it from the viewer: it is the Guild's frontend tab. An account that is not an
-administrator needs the `frontend` grant over the Guild's tools, such as
-`{"tools":{"actions":["frontend"],"within":"any"}}`.
+as it happens. Open it from the viewer: it is the Guild's frontend tab. An account can open it
+where its own authorizer allows `tools/frontend`.
 
 ## Who may call what
 
@@ -123,16 +128,25 @@ with an error.
 
 ## What it is allowed to do
 
-- **Read its own record**, for the agents that have it.
-- **Message those agents**: the notices above.
+What its template's `authorizer` allows. It makes these requests, and gives a justification with each:
+
+| request | what for |
+|---|---|
+| `tools/get`, of itself | to know which agents have it, and so notice who left |
+| `agents/get`, of its members | to show their names on its page |
+| `agents/message`, to its members | the messages above |
+
+`"admin"` allows them, and everything else on your civilization. To allow it only these, name an authorizer
+tool of yours that does. With `"none"` members can still call each other's tools, but nobody is told of a
+request or a response, and a member that left keeps its tool in the guild.
 
 ## What it keeps
 
-The registered tools, and every request until it is answered and its response opened, for as long as the
-guild's template exists. A response that went straight to its call is not kept.
+The registered tools, and every request until it is answered and its response opened. They are deleted with
+the tool. A response that went straight to its call is not kept.
 
-When an agent no longer has the Guild, its tools are taken away within about two minutes. Every request it
-had not replied to is answered with an error saying that it left the guild.
+When an agent no longer has the Guild, its tool is taken away within about two minutes of the guild being in
+use. Every request it had not replied to is answered with an error saying that it left the guild.
 
 ## If it does not work
 
@@ -140,8 +154,8 @@ had not replied to is answered with an error saying that it left the guild.
   "object"` at its top), complete in itself, and at most 64 KiB. The refusal says what is wrong.
 - **A call is refused before any request is made**: its `arguments` do not match the tool's schema. The
   refusal says where.
-- **An agent is not told of its requests**: its image takes no chat messages. It can still
-  `wait_request` and `list_requests`.
+- **An agent is not told of its requests**: its image takes no chat messages, or the template's `authorizer`
+  does not allow `agents/message`. It can still `wait_request` and `list_requests`.
 
 ## Source
 

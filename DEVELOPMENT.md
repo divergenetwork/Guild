@@ -69,9 +69,10 @@ Give it memory for the frontend's build beside the program:
 diverge run tools templates create '{
   "image": {"digest": "<the digest built>"},
   "extra_memory": 1073741824, "extra_disk": 0,
-  "arguments": {"name": "<a guild name for development>"}
+  "arguments": {"name": "<a guild name for development>"},
+  "authorizer": "admin"
 }'
-diverge run agents edit '{"agent":{"name":"<agent>"},"patch":[{"op":"add","path":"/tools/<template id>","value":{}}]}'
+diverge run agents attach '{"agent":{"name":"<agent>"},"template":"<template id>"}'
 ```
 
 ### 3. Open its frontend

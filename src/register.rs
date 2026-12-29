@@ -1,15 +1,14 @@
-//! `POST /register`: the registration, once, and what the Guild asks of
-//! the civilization.
+//! `POST /register`: the registration, once. What the Guild may ask of the
+//! civilization is not said in it: the `authorizer` of its template decides
+//! each request.
 
 use std::sync::OnceLock;
 
 use axum::Json;
 use axum::http::StatusCode;
 use diverge_sdk::container_proxy::inside::register::request::Request;
-use diverge_sdk::container_proxy::inside::register::response::Response;
 use diverge_sdk::civilization::{key, reference};
 use diverge_sdk::shared::containers::request::Which;
-use diverge_sdk::shared::permission::{Grant, agents, tools};
 use serde_json::{Value, json};
 
 use crate::Arguments;
@@ -33,16 +32,6 @@ pub fn own(registered: &Request) -> reference::Tool {
     reference::Tool { template: registered.template.clone(), owner: reference::Owner::Template }
 }
 
-/// What the Guild asks of the civilization: its own record, for the agents
-/// that have it; to read them, for their names on the frontend; and to
-/// message them, for the notices.
-fn permissions() -> Vec<Grant> {
-    vec![
-        Grant::Tools(tools::Permission::Over { actions: vec![tools::Over::Get], within: tools::Within::Itself }),
-        Grant::Agents(agents::Permission::Over { actions: vec![agents::Over::Get, agents::Over::Message], within: agents::Within::Attached }),
-    ]
-}
-
 /// A refusal, with its kind and why.
 fn refused(kind: &str, error: &str) -> (StatusCode, Json<Value>) {
     (StatusCode::BAD_REQUEST, Json(json!({ "kind": kind, "error": error })))
@@ -50,8 +39,8 @@ fn refused(kind: &str, error: &str) -> (StatusCode, Json<Value>) {
 
 /// `POST /register`: arguments that are not [`Arguments`] are `400`, as is
 /// an owner that is not the template (a guild is one for its template);
-/// a second registration is `409`. Otherwise `200`.
-pub async fn register(Json(request): Json<Request>) -> Result<(StatusCode, Json<Response>), (StatusCode, Json<Value>)> {
+/// a second registration is `409`. Otherwise `204`.
+pub async fn register(Json(request): Json<Request>) -> Result<StatusCode, (StatusCode, Json<Value>)> {
     let arguments = serde_json::from_value::<Arguments>(request.arguments.clone()).map_err(|error| error.to_string()).and_then(Arguments::checked).map_err(|error| refused("arguments", &error))?;
     let Which::Owner(key::Owner::Template) = request.which else {
         return Err(refused("owner", "a Guild is its template's, and this registration says otherwise"));
@@ -59,5 +48,5 @@ pub async fn register(Json(request): Json<Request>) -> Result<(StatusCode, Json<
     if REGISTERED.set((request, arguments)).is_err() {
         return Err((StatusCode::CONFLICT, Json(json!({ "kind": "registered", "error": "the Guild is registered, and it never changes" }))));
     }
-    Ok((StatusCode::OK, Json(Response { dependencies: Vec::new(), permissions: permissions() })))
+    Ok(StatusCode::NO_CONTENT)
 }
