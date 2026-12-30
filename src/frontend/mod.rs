@@ -145,7 +145,7 @@ async fn events(Shared(state): Shared<Arc<State>>, headers: HeaderMap) -> Respon
     }
     let mut heard = state.live.hear();
     #[cfg(feature = "dev")]
-    let mut rebuilt = dev::REBUILT.subscribe();
+    let mut rebuilt = dev::rebuilds().await.subscribe();
     #[cfg(not(feature = "dev"))]
     let mut rebuilt = ();
     let (sent, taken) = mpsc::channel::<Bytes>(64);
@@ -182,16 +182,20 @@ async fn events(Shared(state): Shared<Arc<State>>, headers: HeaderMap) -> Respon
 /// build of them is said to every open page.
 #[cfg(feature = "dev")]
 mod dev {
-    use std::sync::LazyLock;
     use std::time::{Duration, SystemTime};
 
-    use tokio::sync::watch;
+    use tokio::sync::{OnceCell, watch};
 
     /// How often the files are looked at.
     const LOOK: Duration = Duration::from_millis(400);
 
     /// The latest build, by its page's time.
-    pub static REBUILT: LazyLock<watch::Sender<Option<SystemTime>>> = LazyLock::new(|| watch::Sender::new(None));
+    static REBUILT: OnceCell<watch::Sender<Option<SystemTime>>> = OnceCell::const_new();
+
+    /// [`REBUILT`], made on first use.
+    pub async fn rebuilds() -> &'static watch::Sender<Option<SystemTime>> {
+        REBUILT.get_or_init(async || watch::Sender::new(None)).await
+    }
 
     /// Watch the built page for the program's life: each new build, once
     /// it has stood still for a moment, is a new value of [`REBUILT`].
@@ -205,7 +209,7 @@ mod dev {
                 if seen.is_some() && seen != Some(time) {
                     // The build may still be writing: it is said once settled.
                     tokio::time::sleep(LOOK).await;
-                    REBUILT.send_replace(Some(time));
+                    rebuilds().await.send_replace(Some(time));
                 }
                 seen = Some(time);
             }

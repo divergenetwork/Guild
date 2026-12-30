@@ -2,19 +2,18 @@
 //! civilization is not said in it: the `authorizer` of its template decides
 //! each request.
 
-use std::sync::OnceLock;
-
 use axum::Json;
 use axum::http::StatusCode;
 use diverge_sdk::container_proxy::inside::register::request::Request;
 use diverge_sdk::civilization::{key, reference};
 use diverge_sdk::shared::containers::request::Which;
 use serde_json::{Value, json};
+use tokio::sync::OnceCell;
 
 use crate::Arguments;
 
 /// The registration, and its arguments, once they have come.
-static REGISTERED: OnceLock<(Request, Arguments)> = OnceLock::new();
+static REGISTERED: OnceCell<(Request, Arguments)> = OnceCell::const_new();
 
 /// The registration, if it has come.
 pub fn registered() -> Option<&'static Request> {
